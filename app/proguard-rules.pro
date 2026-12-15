@@ -8,5 +8,6 @@
 -keep class org.talkingeye.nvda.DiagnosticLog { *; }
 -keep class org.talkingeye.nvda.ReaderBridge { *; }
 -keep class org.talkingeye.nvda.ReaderService { *; }
+-keep class org.talkingeye.nvda.WaveEffects { *; }
 
 -keepattributes SourceFile,LineNumberTable

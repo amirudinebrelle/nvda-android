@@ -171,6 +171,59 @@ def getOutputDeviceNames():
 	return ["android"]
 
 
-def playWaveFile(fileName=None, asynchronous=True, **kwargs):
-	"""Wave files are not used on Android; the tones module builds its own audio."""
+def _resolve_wave_path(fileName):
+	import os
+
+	if not fileName:
+		return None
+	path = str(fileName)
+	if os.path.isabs(path) and os.path.isfile(path):
+		return path
+	base_dir = os.path.dirname(os.path.abspath(__file__))
+	candidates = (
+		path,
+		os.path.join(base_dir, path),
+		os.path.join(base_dir, "waves", os.path.basename(path)),
+	)
+	for candidate in candidates:
+		if os.path.isfile(candidate):
+			return candidate
 	return None
+
+
+def _pcm24_to_16(frames):
+	"""Downsample little-endian 24-bit PCM samples to signed 16-bit PCM."""
+	out = bytearray((len(frames) // 3) * 2)
+	j = 0
+	for i in range(1, len(frames) - 1, 3):
+		out[j] = frames[i]
+		out[j + 1] = frames[i + 1]
+		j += 2
+	return bytes(out)
+
+
+def playWaveFile(fileName=None, asynchronous=True, **kwargs):
+	"""Play a bundled NVDA PCM WAV file through Android's accessibility sonification stream."""
+	import wave
+
+	path = _resolve_wave_path(fileName)
+	if not path:
+		_diag.log("playWaveFile missing file: %r" % (fileName,))
+		return False
+	try:
+		with wave.open(path, "rb") as wf:
+			channels = int(wf.getnchannels())
+			sampwidth = int(wf.getsampwidth())
+			rate = int(wf.getframerate())
+			frames = wf.readframes(wf.getnframes())
+		if sampwidth == 3:
+			frames = _pcm24_to_16(frames)
+			sampwidth = 2
+		effects = jclass("org.talkingeye.nvda.WaveEffects")
+		ok = bool(effects.playPcm(frames, rate, channels, sampwidth * 8, not bool(asynchronous)))
+		if not ok:
+			_diag.log("playWaveFile(%s) rejected format rate=%d ch=%d bits=%d" % (path, rate, channels, sampwidth * 8))
+		return ok
+	except Exception:
+		_diag.log("playWaveFile(%s) failed: %s" % (fileName, traceback.format_exc()))
+		return False
