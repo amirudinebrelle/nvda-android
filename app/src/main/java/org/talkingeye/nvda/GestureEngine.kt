@@ -72,7 +72,7 @@ internal class GestureEngine(
                     return fire("3finger_1tap")
                 }
                 if (maxPointers != 1) return false
-                val name = twoDirectionGesture() ?: return false
+                val name = twoDirectionGesture(duration) ?: return false
                 return fire(name)
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -84,25 +84,27 @@ internal class GestureEngine(
     }
 
     private fun fire(gestureId: String): Boolean {
+        val commandId = GesturePrefs.commandFor(service, gestureId)
+        if (commandId == GestureCatalog.UNASSIGNED) {
+            // Unassigned multi-finger gestures and native double-tap/hold belong to the system/
+            // TouchExplorer, not to us. Skip debounce tracking so repeated OS passthroughs never
+            // get swallowed on subsequent taps. Single-finger stray swipes are still consumed so
+            // they do not trigger the system back gesture.
+            val passToSystem = gestureId.startsWith("2finger") ||
+                gestureId.startsWith("3finger") ||
+                gestureId.startsWith("4finger") ||
+                gestureId == "double_tap" ||
+                gestureId == "double_tap_hold"
+            DiagnosticLog.add(
+                "gesture " + GestureCatalog.gestureTitle(gestureId) + ": unassigned, passed to system=" + passToSystem,
+            )
+            return !passToSystem
+        }
         // One gesture, one action: the platform id and our own recogniser must not both fire.
         val now = System.currentTimeMillis()
         val previous = lastFired[gestureId] ?: 0L
         if (now - previous < DEBOUNCE_MS) return true
         lastFired[gestureId] = now
-        val commandId = GesturePrefs.commandFor(service, gestureId)
-        if (commandId == GestureCatalog.UNASSIGNED) {
-            // An unassigned multi-finger gesture belongs to the system, not to us: returning true
-            // would swallow it, which is how the notification shade stopped opening. Single-finger
-            // gestures are still consumed, so a stray swipe never reaches the system as a back
-            // gesture.
-            val multiFinger = gestureId.startsWith("2finger") ||
-                gestureId.startsWith("3finger") ||
-                gestureId.startsWith("4finger")
-            DiagnosticLog.add(
-                "gesture " + GestureCatalog.gestureTitle(gestureId) + ": unassigned, passed to system=" + multiFinger,
-            )
-            return !multiFinger
-        }
         val done = perform(commandId)
         DiagnosticLog.add(
             "gesture " + GestureCatalog.gestureTitle(gestureId) + " -> " + commandId + " done=" + done,
@@ -116,8 +118,8 @@ internal class GestureEngine(
      * languages, so "swipe right then left" is the id left_and_right, exactly as its own screen
      * shows it.
      */
-    private fun twoDirectionGesture(): String? {
-        if (path.size < 4) return null
+    private fun twoDirectionGesture(durationMs: Long): String? {
+        if (durationMs > MAX_TWO_DIR_MS || path.size < 4) return null
         val runs = ArrayList<String>()
         var runPixels = 0f
         var last = ""
@@ -146,20 +148,35 @@ internal class GestureEngine(
 
     companion object {
         private const val STEP_PIXELS = 6f
-        private const val RUN_PIXELS = 40f
+        private const val RUN_PIXELS = 60f
         private const val TAP_MS = 300L
         private const val TAP_SLOP_PX = 40f
+        private const val MAX_TWO_DIR_MS = 1200L
         private const val DEBOUNCE_MS = 400L
 
         /**
-         * Android's own gesture ids mapped to TalkBack's gesture names. Ids that Android reports
-         * and TalkBack has no name for are left out on purpose.
+         * Android's own gesture ids mapped to TalkBack's gesture names. Physical left/right match
+         * GestureCatalog's mirrored RTL labels ("left" = swipe physically right, etc.).
          */
         fun gestureNameForSystemId(systemId: Int): String? = when (systemId) {
             AccessibilityService.GESTURE_SWIPE_UP -> "up"
             AccessibilityService.GESTURE_SWIPE_DOWN -> "down"
             AccessibilityService.GESTURE_SWIPE_RIGHT -> "left"
             AccessibilityService.GESTURE_SWIPE_LEFT -> "right"
+            AccessibilityService.GESTURE_SWIPE_UP_AND_DOWN -> "up_and_down"
+            AccessibilityService.GESTURE_SWIPE_DOWN_AND_UP -> "down_and_up"
+            AccessibilityService.GESTURE_SWIPE_RIGHT_AND_LEFT -> "left_and_right"
+            AccessibilityService.GESTURE_SWIPE_LEFT_AND_RIGHT -> "right_and_left"
+            AccessibilityService.GESTURE_SWIPE_UP_AND_RIGHT -> "up_and_left"
+            AccessibilityService.GESTURE_SWIPE_UP_AND_LEFT -> "up_and_right"
+            AccessibilityService.GESTURE_SWIPE_DOWN_AND_RIGHT -> "down_and_left"
+            AccessibilityService.GESTURE_SWIPE_DOWN_AND_LEFT -> "down_and_right"
+            AccessibilityService.GESTURE_SWIPE_RIGHT_AND_UP -> "left_and_up"
+            AccessibilityService.GESTURE_SWIPE_RIGHT_AND_DOWN -> "left_and_down"
+            AccessibilityService.GESTURE_SWIPE_LEFT_AND_UP -> "right_and_up"
+            AccessibilityService.GESTURE_SWIPE_LEFT_AND_DOWN -> "right_and_down"
+            AccessibilityService.GESTURE_DOUBLE_TAP -> "double_tap"
+            AccessibilityService.GESTURE_DOUBLE_TAP_AND_HOLD -> "double_tap_hold"
             AccessibilityService.GESTURE_2_FINGER_SINGLE_TAP -> "2finger_1tap"
             AccessibilityService.GESTURE_2_FINGER_DOUBLE_TAP -> "2finger_2tap"
             AccessibilityService.GESTURE_2_FINGER_DOUBLE_TAP_AND_HOLD -> "2finger_2tap_hold"

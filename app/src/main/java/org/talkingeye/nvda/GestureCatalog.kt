@@ -32,6 +32,8 @@ internal object GestureCatalog {
         GestureInfo("down", "التمرير للأسفل", 0, "SELECTED_SETTING_NEXT_ACTION"),
         GestureInfo("left", "التمرير لليمين", 0, "PREVIOUS"),
         GestureInfo("right", "التمرير لليسار", 0, "NEXT"),
+        GestureInfo("double_tap", "النقر مرتين", 0, "UNASSIGNED"),
+        GestureInfo("double_tap_hold", "النقر مرتين مع الاستمرار", 0, "UNASSIGNED"),
         GestureInfo("up_and_down", "التمرير للأعلى ثم للأسفل", 1, "SELECT_PREVIOUS_SETTING"),
         GestureInfo("down_and_up", "التمرير للأسفل ثم للأعلى", 1, "SELECT_NEXT_SETTING"),
         GestureInfo("left_and_right", "التمرير لليمين ثم لليسار", 1, "SCROLL_BACK"),
@@ -103,11 +105,9 @@ internal object GestureSupport {
     private const val FINGERPRINT_GROUP = 6
 
     fun gestureReason(gesture: GestureInfo, sdk: Int): String? {
-        // Group 6 is the fingerprint sensor family; groups 1 and 2 are the two-direction swipes.
+        // Group 6 is the fingerprint sensor family; Android reports groups 1 and 2 via onGesture
+        // across supported API levels as well as raw motion events on API 34+.
         if (gesture.group == FINGERPRINT_GROUP) return "لا يعمل إلا على مستشعر بصمات، وهو غير موثوق"
-        if ((gesture.group == 1 || gesture.group == 2) && sdk < 34) {
-            return "يحتاج أندرويد 14 أو أحدث، وجهازك أقدم من ذلك"
-        }
         return null
     }
 }
