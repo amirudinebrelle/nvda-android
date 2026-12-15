@@ -474,21 +474,29 @@ class SettingsActivity : AppCompatActivity() {
         val copied = try {
             contentResolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
-            }
-            true
+                true
+            } ?: false
         } catch (problem: Throwable) {
             Toast.makeText(this, "ERROR: " + problem, Toast.LENGTH_LONG).show()
             false
         }
-        if (!copied) return
+        if (!copied) {
+            target.delete()
+            return
+        }
         // NVDA shows the add-on's own details and asks before anything is installed, so the
         // package is read first and nothing is written until the user says yes.
         val manifest = try {
-            JSONObject(module().callAttr("read_manifest", target.absolutePath).toString())
+            JSONObject(
+                Python.getInstance().getModule("addon_store")
+                    .callAttr("read_manifest", target.absolutePath)
+                    .toString(),
+            )
         } catch (problem: Throwable) {
             JSONObject().put("ok", false).put("error", "ERROR: " + problem)
         }
         if (!manifest.optBoolean("ok", false)) {
+            target.delete()
             say(manifest.optString("error", getString(R.string.settings_install_unreadable)))
             return
         }
@@ -498,11 +506,14 @@ class SettingsActivity : AppCompatActivity() {
             author = manifest.optString("author", ""),
             summary = manifest.optString("summary", ""),
             description = manifest.optString("description", ""),
+            onCancel = { target.delete() },
         ) {
             val result = try {
                 module().callAttr("install_addon", target.absolutePath).toString()
             } catch (problem: Throwable) {
                 "ERROR: " + problem
+            } finally {
+                target.delete()
             }
             say(if (result == "ok") runModule("get_addon_restart_note") else result)
             recreate()
@@ -520,6 +531,7 @@ class SettingsActivity : AppCompatActivity() {
         author: String,
         summary: String,
         description: String,
+        onCancel: (() -> Unit)? = null,
         onYes: () -> Unit,
     ) {
         val shownSummary = summary.ifBlank { name }
@@ -537,7 +549,8 @@ class SettingsActivity : AppCompatActivity() {
             .setTitle(R.string.settings_install_confirm_title)
             .setMessage(message)
             .setPositiveButton(R.string.settings_install_yes) { _, _ -> onYes() }
-            .setNegativeButton(R.string.settings_install_no, null)
+            .setNegativeButton(R.string.settings_install_no) { _, _ -> onCancel?.invoke() }
+            .setOnCancelListener { onCancel?.invoke() }
             .show()
     }
 
@@ -580,7 +593,8 @@ class SettingsActivity : AppCompatActivity() {
             children.getOrPut(key) { ArrayList() }.add(item)
         }
 
-        val here = menuPath.lastOrNull() ?: ""
+        val rootId = children[""]?.firstOrNull()?.takeIf { it.optString("kind") == "header" }?.optString("id").orEmpty()
+        val here = menuPath.lastOrNull() ?: rootId
         if (menuPath.isNotEmpty()) {
             column.addView(
                 Button(this).apply {
@@ -818,7 +832,13 @@ class SettingsActivity : AppCompatActivity() {
         inflectionBar.progress = values.optInt("inflection", 50).coerceIn(0, 100)
         // NVDA stores the capital pitch change from -100 to 100; the bar shows 0 to 100.
         capPitchBar.progress = (values.optInt("capPitch", 30) + 100).coerceIn(0, 100) / 2
+        reportLanguageSwitch.isChecked = values.optBoolean("reportLanguage", false)
+        delayedCharSwitch.isChecked = values.optBoolean("delayedCharacterDescriptions", false)
+        cldrSwitch.isChecked = values.optBoolean("cldrData", false)
+        modernRegexSwitch.isChecked = values.optBoolean("modernRegex", false)
         applying = false
+        showReportUnsupported(values)
+        showSpeechMode(values)
         showVolume(volumeBar.progress)
         showInflection(inflectionBar.progress)
         showCapPitch(capPitchBar.progress)
@@ -859,10 +879,15 @@ class SettingsActivity : AppCompatActivity() {
         showSymbolLevel(values.optInt("symbolLevel", 0))
         showSynth(values)
         showVoice(values)
+        showVariant(values)
         applying = true
         volumeBar.progress = values.optInt("volume", 100).coerceIn(0, 100)
         autoLanguageSwitch.isChecked = values.optBoolean("autoLanguage", true)
         autoDialectSwitch.isChecked = values.optBoolean("autoDialect", false)
+        rateBoostSwitch.isChecked = values.optBoolean("rateBoost", false)
+        spellingSwitch.isChecked = values.optBoolean("spelling", true)
+        inflectionBar.progress = values.optInt("inflection", 50).coerceIn(0, 100)
+        capPitchBar.progress = (values.optInt("capPitch", 30) + 100).coerceIn(0, 100) / 2
         reportLanguageSwitch.isChecked = values.optBoolean("reportLanguage", false)
         delayedCharSwitch.isChecked = values.optBoolean("delayedCharacterDescriptions", false)
         cldrSwitch.isChecked = values.optBoolean("cldrData", false)
@@ -871,6 +896,8 @@ class SettingsActivity : AppCompatActivity() {
         showReportUnsupported(values)
         showSpeechMode(values)
         showVolume(volumeBar.progress)
+        showInflection(inflectionBar.progress)
+        showCapPitch(capPitchBar.progress)
     }
 
     private fun showSynth(values: JSONObject) {

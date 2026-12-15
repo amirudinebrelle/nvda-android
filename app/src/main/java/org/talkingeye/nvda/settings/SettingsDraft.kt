@@ -90,8 +90,13 @@ class SettingsDraft private constructor(
 
         if (appliedKeys.isEmpty()) return WriteResult(emptyList())
 
+        val keys = appliedKeys.toMutableList()
+        if ("synth" in appliedKeys) {
+            if ("voice" !in appliedKeys && "voice" in original) keys.add("voice")
+            if ("variant" !in appliedKeys && "variant" in original) keys.add("variant")
+        }
         val failures = ArrayList<String>()
-        for (key in inWriteOrder(appliedKeys.toList())) {
+        for (key in inWriteOrder(keys)) {
             val result = write(key, original[key])
             if (result != "ok") failures.add(key + ": " + result)
         }

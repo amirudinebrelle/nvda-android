@@ -137,21 +137,31 @@ object SpeechPanel {
         val synths = listPairs(draft.get("synths"))
         val synthLabel = context.getString(R.string.nvda_speech_change)
         lateinit var synthButton: Button
+        lateinit var updateVoiceChoices: (List<Pair<String, String>>, String) -> Unit
+        lateinit var updateVariantChoices: (List<Pair<String, String>>, String) -> Unit
         fun showSynth(name: String) {
             val description = synths.firstOrNull { it.first == name }?.second ?: name
-            synthButton.contentDescription = if (description.isEmpty()) {
-                synthLabel
-            } else {
-                rowText(synthLabel, description)
-            }
+            val labelText = if (description.isEmpty()) synthLabel else rowText(synthLabel, description)
+            synthButton.text = labelText
+            synthButton.contentDescription = labelText
         }
         synthButton = SettingsControls.actionButton(context, synthLabel) {
             if (synths.isNotEmpty()) {
                 AlertDialog.Builder(context)
                     .setTitle(synthLabel)
                     .setItems(synths.map { it.second }.toTypedArray()) { _, which ->
-                        draft.set("synth", synths[which].first)
-                        showSynth(synths[which].first)
+                        val nextSynth = synths[which].first
+                        draft.set("synth", nextSynth)
+                        showSynth(nextSynth)
+                        val opts = fetchSynthOptions(nextSynth)
+                        val nextVoices = opts.first
+                        val nextVariants = opts.second
+                        val nextVoice = nextVoices.firstOrNull()?.first.orEmpty()
+                        val nextVariant = nextVariants.firstOrNull()?.first.orEmpty()
+                        draft.set("voice", nextVoice)
+                        draft.set("variant", nextVariant)
+                        updateVoiceChoices(nextVoices, nextVoice)
+                        updateVariantChoices(nextVariants, nextVariant)
                     }
                     .setNegativeButton(R.string.settings_cancel, null)
                     .show()
@@ -161,24 +171,24 @@ object SpeechPanel {
         add(synthButton)
 
         // 2. Voice, as the active synthesizer names its voices.
-        add(
-            singleChoiceRow(
-                context,
-                context.getString(R.string.nvda_speech_voice),
-                listPairs(draft.get("voices")),
-                draft.getString("voice", ""),
-            ) { draft.set("voice", it) },
-        )
+        val voiceRow = dynamicSingleChoiceRow(
+            context,
+            context.getString(R.string.nvda_speech_voice),
+            listPairs(draft.get("voices")),
+            draft.getString("voice", ""),
+        ) { draft.set("voice", it) }
+        updateVoiceChoices = voiceRow.second
+        add(voiceRow.first)
 
         // 3. Variant.
-        add(
-            singleChoiceRow(
-                context,
-                context.getString(R.string.nvda_speech_variant),
-                listPairs(draft.get("variants")),
-                draft.getString("variant", ""),
-            ) { draft.set("variant", it) },
-        )
+        val variantRow = dynamicSingleChoiceRow(
+            context,
+            context.getString(R.string.nvda_speech_variant),
+            listPairs(draft.get("variants")),
+            draft.getString("variant", ""),
+        ) { draft.set("variant", it) }
+        updateVariantChoices = variantRow.second
+        add(variantRow.first)
 
         // 4. Rate.
         add(
@@ -313,19 +323,19 @@ object SpeechPanel {
             ) { draft.set("unicodeNormalization", it) },
         )
 
-        // 16. What Say all advances by. The flag's default behaves like a sentence, so an
-        // untouched default is shown as the sentence choice.
+        // 16. What Say all advances by. Keep NVDA's explicit "default" option alongside choices.
         val sayAllUnit = draft.getString("sayAllReadingUnit", "default")
         add(
             singleChoiceRow(
                 context,
                 context.getString(R.string.nvda_speech_say_all_unit),
                 listOf(
+                    "default" to context.getString(R.string.nvda_option_default),
                     "sentence" to context.getString(R.string.nvda_say_all_sentence),
                     "paragraph" to context.getString(R.string.nvda_say_all_paragraph),
                     "line" to context.getString(R.string.nvda_say_all_line),
                 ),
-                if (sayAllUnit == "default") "sentence" else sayAllUnit,
+                sayAllUnit,
             ) { draft.set("sayAllReadingUnit", it) },
         )
 
@@ -466,10 +476,18 @@ object SpeechPanel {
         pairs: List<Pair<String, String>>,
         current: String,
         onChoose: (String) -> Unit,
-    ): Button {
-        val ids = pairs.map { it.first }
-        val names = pairs.map { it.second }
-        var selected = ids.indexOf(current)
+    ): Button = dynamicSingleChoiceRow(context, label, pairs, current, onChoose).first
+
+    private fun dynamicSingleChoiceRow(
+        context: Context,
+        label: String,
+        initialPairs: List<Pair<String, String>>,
+        initialCurrent: String,
+        onChoose: (String) -> Unit,
+    ): Pair<Button, (List<Pair<String, String>>, String) -> Unit> {
+        var ids = initialPairs.map { it.first }
+        var names = initialPairs.map { it.second }
+        var selected = ids.indexOf(initialCurrent)
         val button = SettingsControls.actionButton(context, label) {}
         fun show() {
             if (selected in names.indices) {
@@ -495,7 +513,26 @@ object SpeechPanel {
                 .setNegativeButton(R.string.settings_cancel, null)
                 .show()
         }
-        return button
+        val update: (List<Pair<String, String>>, String) -> Unit = { newPairs, newCurrent ->
+            ids = newPairs.map { it.first }
+            names = newPairs.map { it.second }
+            selected = ids.indexOf(newCurrent)
+            show()
+        }
+        return button to update
+    }
+
+    private fun fetchSynthOptions(synthName: String): Pair<List<Pair<String, String>>, List<Pair<String, String>>> {
+        return try {
+            val raw = com.chaquo.python.Python.getInstance()
+                .getModule("reader")
+                .callAttr("synth_options", synthName)
+                .toString()
+            val obj = org.json.JSONObject(raw)
+            listPairs(obj.optJSONArray("voices")) to listPairs(obj.optJSONArray("variants"))
+        } catch (ignored: Throwable) {
+            emptyList<Pair<String, String>>() to emptyList()
+        }
     }
 
     /** The row text: the label exactly as the translation package gives it, then its value. */
@@ -527,7 +564,7 @@ object SpeechPanel {
             val entry = array.optJSONArray(index) ?: continue
             val label = entry.optString(1)
             if (label.isEmpty()) continue
-            modes.add(SpeechMode(entry.optInt(2, entry.optInt(0, index)), label))
+            modes.add(SpeechMode(entry.optInt(2, index), label))
         }
         return modes
     }

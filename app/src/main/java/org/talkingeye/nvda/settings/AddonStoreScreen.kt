@@ -3,9 +3,11 @@ package org.talkingeye.nvda.settings
 import android.app.AlertDialog
 import android.graphics.Typeface
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -15,6 +17,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
 import org.talkingeye.nvda.AddonStore
 import org.talkingeye.nvda.R
@@ -110,7 +113,9 @@ class AddonStoreScreen(private val activity: AppCompatActivity) {
             textSize = 18f
             isFocusable = true
             isFocusableInTouchMode = true
-            inputType = 0
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setSingleLine(true)
             setText(query)
         }
         search.addTextChangedListener(object : TextWatcher {
@@ -386,9 +391,20 @@ class AddonStoreScreen(private val activity: AppCompatActivity) {
                 }
             }
 
-            TAB_UPDATABLE -> views.add(
-                action(R.string.nvda_store_action_update) { confirmInstall(addon) },
-            )
+            TAB_UPDATABLE -> {
+                if (addon.url.isBlank()) {
+                    views.add(
+                        SettingsControls.paragraph(
+                            activity,
+                            activity.getString(R.string.settings_store_no_url),
+                        ),
+                    )
+                } else {
+                    views.add(
+                        action(R.string.nvda_store_action_update) { confirmInstall(addon) },
+                    )
+                }
+            }
 
             TAB_INCOMPATIBLE -> views.add(removeAction(addon))
 
@@ -633,6 +649,9 @@ class AddonStoreScreen(private val activity: AppCompatActivity) {
     /** Speak through NVDA, so a reason is heard and not just shown. */
     private fun say(text: String) {
         try {
+            if (!Python.isStarted()) {
+                Python.start(AndroidPlatform(activity.applicationContext))
+            }
             Python.getInstance().getModule("reader").callAttr("on_focus", text)
         } catch (problem: Throwable) {
             Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
@@ -640,6 +659,9 @@ class AddonStoreScreen(private val activity: AppCompatActivity) {
     }
 
     private fun runModule(name: String): String = try {
+        if (!Python.isStarted()) {
+            Python.start(AndroidPlatform(activity.applicationContext))
+        }
         Python.getInstance().getModule("reader").callAttr(name).toString()
     } catch (problem: Throwable) {
         "ERROR: " + problem

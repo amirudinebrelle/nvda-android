@@ -182,6 +182,7 @@ internal object AddonStore {
             } catch (problem: Throwable) {
                 error = "تعذّر تنزيل الإضافة: " + problem
             } finally {
+                destination.delete()
                 try {
                     connection?.disconnect()
                 } catch (ignored: Throwable) {
