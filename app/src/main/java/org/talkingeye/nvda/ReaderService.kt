@@ -3,6 +3,7 @@ package org.talkingeye.nvda
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -12,6 +13,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.util.Log
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -72,12 +74,6 @@ class ReaderService : AccessibilityService() {
         // must not announce that it started, but it still has to start the engine.
         controller.attach { }
 
-        try {
-            Python.getInstance().getModule("reader").callAttr("start")
-        } catch (t: Throwable) {
-            Log.e(TAG, "python start failed", t)
-        }
-
         eventQueue?.shutdown()
         eventQueue = EventQueue(consumer = ::handleEvent)
 
@@ -85,9 +81,19 @@ class ReaderService : AccessibilityService() {
         requestInteractiveWindows()
         logEnabledServices()
 
-        ring = SettingsRing(this) { text -> speak(text) }
+        ring = SettingsRing(this) { text -> say(text) }
         ReaderBridge.attach(this)
         gestures = GestureEngine(this) { commandId -> runNvdaCommand(commandId) }
+
+        // Boot NVDA and copy espeak-ng-data on the background navigation thread so
+        // onServiceConnected returns immediately without risking an ANR on first run.
+        navHandler?.post {
+            try {
+                Python.getInstance().getModule("reader").callAttr("start")
+            } catch (t: Throwable) {
+                Log.e(TAG, "python start failed", t)
+            }
+        }
     }
 
     private fun startNavigationThread() {
@@ -104,10 +110,14 @@ class ReaderService : AccessibilityService() {
         navHandler = null
     }
 
-    /** The windows the user can see, so swipe navigation can walk across them. */
+    /** The windows the user can see, plus raw touch stream on Android 14+ for two-direction swipes. */
     private fun requestInteractiveWindows() {
         val info = serviceInfo ?: return
         info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            info.flags = info.flags or AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS
+            info.motionEventSources = InputDevice.SOURCE_TOUCHSCREEN
+        }
         serviceInfo = info
     }
 
@@ -204,7 +214,7 @@ class ReaderService : AccessibilityService() {
         val title = firstNonBlank(
             node?.paneTitle?.toString(),
             node?.contentDescription?.toString(),
-            event.text?.joinToString(" ")?.trim()
+            event.text.joinToString(" ").trim()
         )
 
         val dialog = node != null && looksLikeDialog(node, 0)
@@ -220,6 +230,7 @@ class ReaderService : AccessibilityService() {
      * The defaults are TalkBack's own defaults, so out of the box a swipe right is previous and a
      * swipe left is next, as before.
      */
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onGesture(gestureId: Int): Boolean {
         Log.i(TAG, "gesture id=" + gestureId)
         val handled = gestures?.onSystemGesture(gestureId) ?: false
@@ -242,27 +253,19 @@ class ReaderService : AccessibilityService() {
      * named; the Android work comes back through ReaderBridge.run.
      */
     private fun runNvdaCommand(commandId: String): Boolean {
-        try {
-            Python.getInstance().getModule("reader").callAttr("run_command", commandId)
-            return true
+        return try {
+            val result = Python.getInstance().getModule("reader")
+                .callAttr("run_command", commandId)
+                .toString()
+            result == "ok"
         } catch (t: Throwable) {
             Log.e(TAG, "run_command failed: " + commandId, t)
-            return false
+            false
         }
     }
 
     /** Called by ReaderBridge from Python, on the gesture thread. */
-    fun runCommand(actionId: String): Boolean {
-        val handler = navHandler ?: return false
-        handler.post {
-            try {
-                runGestureAction(actionId)
-            } catch (t: Throwable) {
-                Log.e(TAG, "command failed: " + actionId, t)
-            }
-        }
-        return true
-    }
+    fun runCommand(actionId: String): Boolean = performGestureAction(actionId)
 
     /**
      * Run the action a gesture is assigned to. Everything happens on the navigation thread, because
@@ -581,7 +584,7 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun clockText(): String {
-        val format = SimpleDateFormat("EEEE d MMMM yyyy HH:mm", Locale("ar"))
+        val format = SimpleDateFormat("EEEE d MMMM yyyy HH:mm", Locale.forLanguageTag("ar"))
         return TIME + ": " + format.format(Date())
     }
 
@@ -607,7 +610,7 @@ class ReaderService : AccessibilityService() {
             Log.w(TAG, "stop failed", t)
         }
         try {
-            Python.getInstance().getModule("reader").callAttr("on_focus", text)
+            Python.getInstance().getModule("reader").callAttr("on_focus", text, true)
         } catch (t: Throwable) {
             Log.e(TAG, "on_focus failed", t)
         }
@@ -769,8 +772,9 @@ class ReaderService : AccessibilityService() {
             return
         }
 
-        val newText = event.text?.firstOrNull()?.toString().orEmpty()
-        val key = event.windowId.toString() + ":" + event.className
+        val newText = event.text.firstOrNull()?.toString().orEmpty()
+        val viewId = event.source?.viewIdResourceName.orEmpty()
+        val key = event.windowId.toString() + ":" + event.className + ":" + viewId
         val change = typingTracker.update(key, event.beforeText?.toString(), newText)
 
         if (change.isEmpty) return
@@ -803,6 +807,7 @@ class ReaderService : AccessibilityService() {
      */
     private fun onSelectionChanged(event: AccessibilityEvent) {
         val node = event.source ?: return
+        if (isStatusBarItem(node)) return
         if (node.isPassword) return
         val content = nodeText(node) ?: return
 
@@ -847,10 +852,7 @@ class ReaderService : AccessibilityService() {
 
     /** NVDA's "Speak typed characters" setting, read from NVDA's config rather than kept here. */
     private fun echoCharacters(): Boolean = try {
-        val values = org.json.JSONObject(
-            Python.getInstance().getModule("reader").callAttr("get_settings").toString(),
-        )
-        values.optBoolean("echoChars", true)
+        Python.getInstance().getModule("reader").callAttr("echo_characters").toBoolean()
     } catch (t: Throwable) {
         true
     }
@@ -907,7 +909,7 @@ class ReaderService : AccessibilityService() {
         }
 
         try {
-            Python.getInstance().getModule("reader").callAttr("on_focus", text)
+            Python.getInstance().getModule("reader").callAttr("on_focus", text, true)
         } catch (t: Throwable) {
             Log.e(TAG, "on_focus failed", t)
         }

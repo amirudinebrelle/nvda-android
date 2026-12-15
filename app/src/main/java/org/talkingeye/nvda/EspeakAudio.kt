@@ -45,6 +45,11 @@ object EspeakAudio {
     @Volatile
     private var framesWritten = 0L
 
+    @Volatile
+    private var generation = 0L
+
+    private val stateLock = Any()
+
     private var bytesWritten = 0L
     private var writeCalls = 0L
     private var rebuilds = 0
@@ -135,9 +140,12 @@ object EspeakAudio {
             return false
         }
         built.play()
-        track = built
-        paused = false
-        framesWritten = 0L
+        synchronized(stateLock) {
+            track = built
+            paused = false
+            framesWritten = 0L
+            generation++
+        }
         bytesWritten = 0L
         writeCalls = 0L
         rebuilds = 0
@@ -153,14 +161,22 @@ object EspeakAudio {
      */
     @JvmStatic
     fun write(data: ByteArray): Int {
-        var current = track ?: return 0
-        if (paused) {
-            current = resume(current, "write found the track paused") ?: return 0
+        var current: AudioTrack
+        var gen: Long
+        synchronized(stateLock) {
+            current = track ?: return 0
+            gen = generation
+            if (paused) {
+                current = resume(current, "write found the track paused") ?: return 0
+            }
         }
         var offset = 0
         var stalledFor = 0L
         var repairsHere = 0
         while (offset < data.size) {
+            if (generation != gen || track !== current) {
+                return offset
+            }
             val written =
                 try {
                     current.write(data, offset, data.size - offset, AudioTrack.WRITE_NON_BLOCKING)
@@ -181,7 +197,11 @@ object EspeakAudio {
                 lastError = "state=$state"
                 if (repairsHere < MAX_REPAIRS) {
                     repairsHere++
-                    current = rebuild("state=$state") ?: return offset
+                    synchronized(stateLock) {
+                        if (generation != gen) return offset
+                        current = rebuild("state=$state") ?: return offset
+                        gen = generation
+                    }
                     continue
                 }
                 report("EspeakAudio track unusable state=$state after $repairsHere repairs")
@@ -191,7 +211,10 @@ object EspeakAudio {
                 lastError = "playState=$playState"
                 if (repairsHere < MAX_REPAIRS) {
                     repairsHere++
-                    current = resume(current, "write found playState=$playState") ?: return offset
+                    synchronized(stateLock) {
+                        if (generation != gen) return offset
+                        current = resume(current, "write found playState=$playState") ?: return offset
+                    }
                     continue
                 }
                 report("EspeakAudio track will not play, playState=$playState")
@@ -211,7 +234,11 @@ object EspeakAudio {
                 if (repairsHere < MAX_REPAIRS) {
                     repairsHere++
                     stalledFor = 0
-                    current = rebuild("no progress for ${STALL_LIMIT_MS}ms while playing") ?: return offset
+                    synchronized(stateLock) {
+                        if (generation != gen) return offset
+                        current = rebuild("no progress for ${STALL_LIMIT_MS}ms while playing") ?: return offset
+                        gen = generation
+                    }
                     continue
                 }
                 report("EspeakAudio stalled ${stalledFor}ms with playState=$playState, giving up")
@@ -225,8 +252,10 @@ object EspeakAudio {
             }
         }
         val bytesPerFrame = (bitsPerSample / 8) * channels
-        if (bytesPerFrame > 0) {
-            framesWritten += (data.size / bytesPerFrame).toLong()
+        synchronized(stateLock) {
+            if (generation == gen && bytesPerFrame > 0) {
+                framesWritten += (offset / bytesPerFrame).toLong()
+            }
         }
         bytesWritten += offset
         writeCalls++
@@ -236,14 +265,19 @@ object EspeakAudio {
     /** Wait until everything written has been played, so "done speaking" means silent. */
     @JvmStatic
     fun drain() {
-        var current = track ?: return
-        if (paused) {
-            current = resume(current, "drain found the track paused") ?: return
+        var current: AudioTrack
+        var gen: Long
+        synchronized(stateLock) {
+            current = track ?: return
+            gen = generation
+            if (paused) {
+                current = resume(current, "drain found the track paused") ?: return
+            }
         }
         val deadline = System.currentTimeMillis() + DRAIN_LIMIT_MS
         while (true) {
             // Cancelled or rebuilt underneath us: the head position we were waiting on is gone.
-            if (track !== current) {
+            if (generation != gen || track !== current) {
                 return
             }
             // Read the target every pass: a cancel resets it, and then there is nothing to wait for.
@@ -255,7 +289,10 @@ object EspeakAudio {
                 return
             }
             if (playStateOf(current) != AudioTrack.PLAYSTATE_PLAYING) {
-                current = resume(current, "drain found playState=${playStateOf(current)}") ?: return
+                synchronized(stateLock) {
+                    if (generation != gen) return
+                    current = resume(current, "drain found playState=${playStateOf(current)}") ?: return
+                }
             }
             if (System.currentTimeMillis() > deadline) {
                 report("EspeakAudio drain gave up after ${DRAIN_LIMIT_MS}ms, head=${headOf(current)} of $framesWritten")
@@ -279,23 +316,26 @@ object EspeakAudio {
     @JvmStatic
     @Synchronized
     fun stop() {
-        val current = track ?: return
-        // Everything already played out: touching the track here would only add a gap between
-        // announcements, which is what makes fast swiping sound choppy.
-        if (playStateOf(current) == AudioTrack.PLAYSTATE_PLAYING && headOf(current) >= framesWritten) {
-            framesWritten = 0L
-            return
-        }
-        try {
-            current.pause()
-            current.flush()
-            current.play()
-            paused = false
-            framesWritten = 0L
-        } catch (problem: IllegalStateException) {
-            lastError = "stop: $problem"
-            report("EspeakAudio stop failed: $problem, rebuilding")
-            rebuild("stop failed")?.let { logThrottled("stop-rebuild", "EspeakAudio stop: rebuilt") }
+        synchronized(stateLock) {
+            val current = track ?: return
+            generation++
+            // Everything already played out: touching the track here would only add a gap between
+            // announcements, which is what makes fast swiping sound choppy.
+            if (playStateOf(current) == AudioTrack.PLAYSTATE_PLAYING && headOf(current) >= framesWritten) {
+                framesWritten = 0L
+                return
+            }
+            try {
+                current.pause()
+                current.flush()
+                current.play()
+                paused = false
+                framesWritten = 0L
+            } catch (problem: IllegalStateException) {
+                lastError = "stop: $problem"
+                report("EspeakAudio stop failed: $problem, rebuilding")
+                rebuild("stop failed")?.let { logThrottled("stop-rebuild", "EspeakAudio stop: rebuilt") }
+            }
         }
     }
 
@@ -360,19 +400,22 @@ object EspeakAudio {
     }
 
     private fun closeInternal() {
-        val current = track ?: return
-        track = null
-        paused = false
-        framesWritten = 0L
-        try {
-            current.pause()
-            current.flush()
-        } catch (ignored: IllegalStateException) {
-        }
-        try {
-            current.release()
-        } catch (problem: Throwable) {
-            DiagnosticLog.add("EspeakAudio release: $problem")
+        synchronized(stateLock) {
+            val current = track ?: return
+            track = null
+            paused = false
+            framesWritten = 0L
+            generation++
+            try {
+                current.pause()
+                current.flush()
+            } catch (ignored: IllegalStateException) {
+            }
+            try {
+                current.release()
+            } catch (problem: Throwable) {
+                DiagnosticLog.add("EspeakAudio release: $problem")
+            }
         }
     }
 

@@ -30,15 +30,18 @@ class EventQueue(
     @Volatile
     private var stopped = false
 
-    private var pending: AccessibilityEvent? = null
+    private var pendingWindow: AccessibilityEvent? = null
+    private var pendingInteractive: AccessibilityEvent? = null
     private var drainPosted = false
 
     /**
      * ينسخ الحدث قبل إرساله؛ لأن Android يعيد تدوير الكائن بعد انتهاء callback.
-     * إذا كان هناك حدث أقدم ينتظر، يُسقط لصالح الأحدث.
+     * تفصل بين أحداث تغيير النافذة وأحداث التفاعل السريعة حتى لا يسقط إعلان حوار بسبب تمرير الإصبع.
      */
+    @Suppress("DEPRECATION")
     fun offer(event: AccessibilityEvent) {
         val copy = AccessibilityEvent.obtain(event)
+        val isWindowEvent = copy.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         var shouldPostDrain = false
 
         synchronized(stateLock) {
@@ -47,8 +50,13 @@ class EventQueue(
                 return
             }
 
-            pending?.recycle()
-            pending = copy
+            if (isWindowEvent) {
+                pendingWindow?.recycle()
+                pendingWindow = copy
+            } else {
+                pendingInteractive?.recycle()
+                pendingInteractive = copy
+            }
 
             if (!drainPosted) {
                 drainPosted = true
@@ -61,9 +69,12 @@ class EventQueue(
             if (!accepted) {
                 var orphan: AccessibilityEvent? = null
                 synchronized(stateLock) {
-                    if (pending === copy) {
-                        orphan = pending
-                        pending = null
+                    if (pendingWindow === copy) {
+                        orphan = pendingWindow
+                        pendingWindow = null
+                    } else if (pendingInteractive === copy) {
+                        orphan = pendingInteractive
+                        pendingInteractive = null
                     }
                     drainPosted = false
                 }
@@ -72,18 +83,25 @@ class EventQueue(
         }
     }
 
-    /** يعمل على العامل الخلفي، ويستهلك أحدث حدث متاح فقط. */
+    /** يعمل على العامل الخلفي، ويستهلك أحداث النافذة أولاً ثم أحدث حدث تفاعلي. */
+    @Suppress("DEPRECATION")
     private fun drain() {
         while (true) {
             val next = synchronized(stateLock) {
                 if (stopped) {
-                    pending?.recycle()
-                    pending = null
+                    pendingWindow?.recycle()
+                    pendingWindow = null
+                    pendingInteractive?.recycle()
+                    pendingInteractive = null
                     drainPosted = false
                     null
                 } else {
-                    val current = pending
-                    pending = null
+                    val current = pendingWindow ?: pendingInteractive
+                    if (pendingWindow != null) {
+                        pendingWindow = null
+                    } else {
+                        pendingInteractive = null
+                    }
                     if (current == null) {
                         drainPosted = false
                     }
@@ -103,12 +121,15 @@ class EventQueue(
     }
 
     /** يوقف العامل الخلفي ويحرر كل الأحداث والموارد. */
+    @Suppress("DEPRECATION")
     fun shutdown() {
         synchronized(stateLock) {
             if (stopped) return
             stopped = true
-            pending?.recycle()
-            pending = null
+            pendingWindow?.recycle()
+            pendingWindow = null
+            pendingInteractive?.recycle()
+            pendingInteractive = null
             drainPosted = false
         }
 

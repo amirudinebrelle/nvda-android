@@ -1,8 +1,10 @@
 package org.talkingeye.nvda
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -29,15 +31,12 @@ object DiagnosticLog {
     private const val LOG_DIR = "TalkingEye"
     private const val LOG_FILE = "talking-eye-log.txt"
     private const val PREVIOUS_FILE = "talking-eye-log-previous.txt"
-    private const val FLUSH_EVERY = 20
 
     @Volatile
     private var appContext: Context? = null
 
     @Volatile
     private var writer: BufferedWriter? = null
-
-    private var sinceFlush = 0
 
     private val lock = Any()
     private val lines = ArrayDeque<String>()
@@ -139,49 +138,26 @@ object DiagnosticLog {
                     if (uri != null) {
                         resolver.openOutputStream(uri, "wt")?.use { it.write(body.toByteArray()) }
                     }
+                    downloadCopy().absolutePath
                 } else {
-                    val target = downloadCopy()
+                    val hasPermission = context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                        PackageManager.PERMISSION_GRANTED
+                    val target = if (hasPermission) {
+                        downloadCopy()
+                    } else {
+                        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "$LOG_DIR/$LOG_FILE")
+                    }
                     target.parentFile?.mkdirs()
                     target.writeText(body)
+                    target.absolutePath
                 }
-                downloadCopy().absolutePath
             }
         } catch (problem: Throwable) {
             "تعذّر تصدير السجل"
         }
     }
 
-    private fun mirrorToDownloads() {
-        val context = appContext ?: return
-        try {
-            val source = logFile(context)
-            if (!source.exists()) {
-                return
-            }
-            val text = source.readText()
-            if (Build.VERSION.SDK_INT >= 29) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, LOG_FILE)
-                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + LOG_DIR)
-                }
-                val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    resolver.openOutputStream(uri, "wt")?.use { stream ->
-                        stream.write(text.toByteArray())
-                    }
-                }
-            } else {
-                val target = downloadCopy()
-                target.parentFile?.mkdirs()
-                target.writeText(text)
-            }
-        } catch (problem: Throwable) {
-            // The app's own file is still the record; a failed copy must not break logging.
-        }
-    }
-
+    @JvmStatic
     fun add(line: String) {
         val stamped = lineFormat.format(Date()) + " " + line
         synchronized(lock) {
