@@ -9,5 +9,6 @@
 -keep class org.talkingeye.nvda.ReaderBridge { *; }
 -keep class org.talkingeye.nvda.ReaderService { *; }
 -keep class org.talkingeye.nvda.WaveEffects { *; }
+-keep class org.talkingeye.nvda.GesturePrefs { *; }
 
 -keepattributes SourceFile,LineNumberTable

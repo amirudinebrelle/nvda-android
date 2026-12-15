@@ -60,6 +60,16 @@
     <string name="nvda_general_start_exit_sounds">Play sounds when starting or exiting NVDA</string>
     <string name="nvda_general_logging_level">Logging level:</string>
 
+    <!-- Touch Interaction panel -->
+    <string name="nvda_touch_layout">Touch gesture layout:</string>
+    <string name="nvda_touch_layout_talkback">TalkBack</string>
+    <string name="nvda_touch_layout_nvda">NVDA</string>
+    <string name="nvda_touch_mode">Touch mode (NVDA layout):</string>
+    <string name="nvda_touch_mode_object">Object mode</string>
+    <string name="nvda_touch_mode_text">Text mode</string>
+    <string name="nvda_touch_read_status_bar">Read status bar (battery, signal, clock)</string>
+    <string name="nvda_touch_open_gestures">Customize input gestures...</string>
+
     <!-- Speech panel -->
     <string name="nvda_speech_change">Change...</string>
     <string name="nvda_speech_voice">Voice</string>

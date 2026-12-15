@@ -45,10 +45,7 @@ CATEGORIES = [
 		"Not applicable: no mouse on Android.",
 		"لا ينطبق: لا فأرة في أندرويد.",
 	)),
-	("touch", "Touch Interaction", False, (
-		"Not ported yet: NVDA touch modes are handled through Input Gestures.",
-		"لم يُنقل بعد: أوضاع اللمس الأربعة في NVDA غير منقولة، واللمس هنا يعالجه أندرويد.",
-	)),
+	("touch", "Touch Interaction", True, ("", "")),
 	("review", "Review Cursor", False, (
 		"Not ported yet: review cursor settings.",
 		"لم يُنقل بعد: مؤشر الاستعراض نفسه غير منقول.",
@@ -151,11 +148,18 @@ PRIVACY_CONTROLS = [
 	("diagnosticLogLevel", "combo", "Logging level", "diagnosticLogLevel", True),
 ]
 
+TOUCH_CONTROLS = [
+	("touchLayout", "combo", "Touch gesture layout", "touchLayout", True),
+	("touchMode", "combo", "Touch mode", "touchMode", True),
+	("readStatusBar", "check", "Read status bar", "readStatusBar", True),
+]
+
 PANELS = {
 	"general": GENERAL_CONTROLS,
 	"speech": SPEECH_CONTROLS,
 	"privacy": PRIVACY_CONTROLS,
 	"keyboard": KEYBOARD_CONTROLS,
+	"touch": TOUCH_CONTROLS,
 }
 
 

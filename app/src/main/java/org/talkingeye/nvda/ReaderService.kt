@@ -91,6 +91,7 @@ class ReaderService : AccessibilityService() {
         // First thing: this run's log file, and the previous run kept beside it. Nothing is lost
         // when the app is closed without saving a report.
         DiagnosticLog.attach(this)
+        GesturePrefs.attach(this)
 
         val controller = SpeechController(this)
         speech = controller
@@ -219,7 +220,7 @@ class ReaderService : AccessibilityService() {
     private fun onHover(event: AccessibilityEvent) {
         val source = sourceOf(event) ?: return
 
-        if (isStatusBarItem(source)) {
+        if (!GesturePrefs.readStatusBar(this) && isStatusBarItem(source)) {
             Log.i(TAG, "event hoverEnter [" + classNameOf(source) + "] -> status bar, silent")
             return
         }
@@ -495,6 +496,34 @@ class ReaderService : AccessibilityService() {
             "TOGGLE_VOICE_FEEDBACK" -> {
                 voiceFeedback = !voiceFeedback
                 say(if (voiceFeedback) VOICE_ON else VOICE_OFF)
+            }
+            "CYCLE_TOUCH_MODE" -> {
+                val nextMode = if (GesturePrefs.touchMode(this) == GesturePrefs.MODE_OBJECT) {
+                    GesturePrefs.MODE_TEXT
+                } else {
+                    GesturePrefs.MODE_OBJECT
+                }
+                GesturePrefs.setTouchMode(this, nextMode)
+                say(
+                    str(
+                        if (nextMode == GesturePrefs.MODE_TEXT) R.string.nvda_touch_mode_text
+                        else R.string.nvda_touch_mode_object,
+                    ),
+                )
+            }
+            "CYCLE_TOUCH_LAYOUT" -> {
+                val nextLayout = if (GesturePrefs.touchLayout(this) == GesturePrefs.LAYOUT_TALKBACK) {
+                    GesturePrefs.LAYOUT_NVDA
+                } else {
+                    GesturePrefs.LAYOUT_TALKBACK
+                }
+                GesturePrefs.setTouchLayout(this, nextLayout)
+                say(
+                    str(
+                        if (nextLayout == GesturePrefs.LAYOUT_NVDA) R.string.nvda_touch_layout_nvda
+                        else R.string.nvda_touch_layout_talkback,
+                    ),
+                )
             }
             "OPEN_NVDA_MENU" -> openNvdaMenu()
             "ENABLE_PASS_THROUGH" -> enablePassthrough()
@@ -1141,7 +1170,7 @@ class ReaderService : AccessibilityService() {
     ) {
         if (depth >= MAX_SEARCH_DEPTH) return
         if (!node.isVisibleToUser) return
-        if (isStatusBarItem(node)) return
+        if (!GesturePrefs.readStatusBar(this) && isStatusBarItem(node)) return
 
         val actionable = isActionable(node)
         if (actionable) {

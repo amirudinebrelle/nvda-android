@@ -695,11 +695,12 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(android.content.Intent(this, org.talkingeye.nvda.settings.PreferencesScreen::class.java))
                 return
             }
-            "settings_general", "settings_speech", "settings_privacy", "settings_keyboard" -> {
+            "settings_general", "settings_speech", "settings_privacy", "settings_keyboard", "settings_touch" -> {
                 val category = when (section) {
                     "settings_general" -> "general"
                     "settings_speech" -> "speech"
                     "settings_privacy" -> "privacy_security"
+                    "settings_touch" -> "touch_interaction"
                     else -> "keyboard"
                 }
                 startActivity(
@@ -742,10 +743,65 @@ class SettingsActivity : AppCompatActivity() {
     private fun addGestureRows(column: LinearLayout) {
         val sdk = android.os.Build.VERSION.SDK_INT
         val commands = commands()
+        val layout = GesturePrefs.touchLayout(this)
+        val mode = GesturePrefs.touchMode(this)
+        val layoutLabel = getString(
+            if (layout == GesturePrefs.LAYOUT_NVDA) R.string.nvda_touch_layout_nvda else R.string.nvda_touch_layout_talkback,
+        )
+        val modeLabel = getString(
+            if (mode == GesturePrefs.MODE_TEXT) R.string.nvda_touch_mode_text else R.string.nvda_touch_mode_object,
+        )
+        column.addView(
+            Button(this).apply {
+                text = getString(R.string.nvda_touch_layout) + " " + layoutLabel
+                contentDescription = text
+                setOnClickListener {
+                    val options = arrayOf(
+                        getString(R.string.nvda_touch_layout_talkback),
+                        getString(R.string.nvda_touch_layout_nvda),
+                    )
+                    val ids = arrayOf(GesturePrefs.LAYOUT_TALKBACK, GesturePrefs.LAYOUT_NVDA)
+                    AlertDialog.Builder(this@SettingsActivity)
+                        .setTitle(R.string.nvda_touch_layout)
+                        .setSingleChoiceItems(options, ids.indexOf(layout)) { dialog, which ->
+                            GesturePrefs.setTouchLayout(this@SettingsActivity, ids[which])
+                            dialog.dismiss()
+                            recreate()
+                        }
+                        .setNegativeButton(R.string.settings_cancel, null)
+                        .show()
+                }
+            },
+        )
+        if (layout == GesturePrefs.LAYOUT_NVDA) {
+            column.addView(
+                Button(this).apply {
+                    text = getString(R.string.nvda_touch_mode) + " " + modeLabel
+                    contentDescription = text
+                    setOnClickListener {
+                        val options = arrayOf(
+                            getString(R.string.nvda_touch_mode_object),
+                            getString(R.string.nvda_touch_mode_text),
+                        )
+                        val ids = arrayOf(GesturePrefs.MODE_OBJECT, GesturePrefs.MODE_TEXT)
+                        AlertDialog.Builder(this@SettingsActivity)
+                            .setTitle(R.string.nvda_touch_mode)
+                            .setSingleChoiceItems(options, ids.indexOf(mode)) { dialog, which ->
+                                GesturePrefs.setTouchMode(this@SettingsActivity, ids[which])
+                                dialog.dismiss()
+                                recreate()
+                            }
+                            .setNegativeButton(R.string.settings_cancel, null)
+                            .show()
+                    }
+                },
+            )
+        }
         val available = GestureCatalog.gestures.count { GestureSupport.gestureReason(it, sdk) == null }
         column.addView(
             TextView(this).apply {
-                text = getString(R.string.settings_gestures_summary, GestureCatalog.gestures.size, available)
+                text = getString(R.string.settings_gestures_layout_mode, layoutLabel, modeLabel) +
+                    "\n" + getString(R.string.settings_gestures_summary, GestureCatalog.gestures.size, available)
                 textSize = 18f
             },
         )
@@ -754,14 +810,14 @@ class SettingsActivity : AppCompatActivity() {
             if (gesture.group != group) {
                 group = gesture.group
                 column.addView(
-                    TextView(this).apply {
+                    TextView(this@SettingsActivity).apply {
                         text = GestureCatalog.groups(this@SettingsActivity).getOrElse(group) { "" }
                         textSize = 18f
                     },
                 )
             }
             val reason = GestureSupport.gestureReason(gesture, sdk, this)
-            val assigned = commandLabel(commands, GesturePrefs.commandFor(this, gesture.id))
+            val assigned = commandLabel(commands, GesturePrefs.commandFor(this, gesture.id, layout, mode))
             val title = gesture.title(this)
             val sentence = if (reason != null) {
                 getString(R.string.settings_unavailable_item, title, reason)
@@ -777,7 +833,7 @@ class SettingsActivity : AppCompatActivity() {
                     text = sentence
                     contentDescription = sentence
                     isEnabled = reason == null
-                    setOnClickListener { chooseGestureAction(gesture) }
+                    setOnClickListener { chooseGestureAction(gesture, layout, mode) }
                 },
             )
         }
@@ -785,7 +841,7 @@ class SettingsActivity : AppCompatActivity() {
             Button(this).apply {
                 text = getString(R.string.settings_reset_gestures)
                 setOnClickListener {
-                    GesturePrefs.reset(this@SettingsActivity)
+                    GesturePrefs.reset(this@SettingsActivity, layout)
                     recreate()
                 }
             },
@@ -793,7 +849,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /** Pick what a gesture does. Only actions this app can really perform are listed. */
-    private fun chooseGestureAction(gesture: GestureInfo) {
+    private fun chooseGestureAction(gesture: GestureInfo, layout: String, mode: String) {
         val names = ArrayList<String>()
         val ids = ArrayList<String>()
         names.add(getString(R.string.settings_gesture_unassigned))
@@ -803,11 +859,11 @@ class SettingsActivity : AppCompatActivity() {
             ids.add(id)
             names.add(commandLabel(commands, id))
         }
-        val current = GesturePrefs.commandFor(this, gesture.id)
+        val current = GesturePrefs.commandFor(this, gesture.id, layout, mode)
         AlertDialog.Builder(this)
-            .setTitle(gesture.title)
+            .setTitle(gesture.title(this))
             .setSingleChoiceItems(names.toTypedArray(), ids.indexOf(current)) { dialog, which ->
-                GesturePrefs.assign(this, gesture.id, ids[which])
+                GesturePrefs.assign(this, gesture.id, ids[which], layout, mode)
                 dialog.dismiss()
                 recreate()
             }

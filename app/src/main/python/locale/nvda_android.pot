@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: nvda-android\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 21:12+0800\n"
+"POT-Creation-Date: 2026-12-15 21:32+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,75 +17,75 @@ msgstr ""
 "Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: reader.py:392
+#: reader.py:393
 msgid "NVDA log active: nvda"
 msgstr ""
 
-#: reader.py:393
+#: reader.py:394
 msgid "Language: "
 msgstr ""
 
-#: reader.py:397
+#: reader.py:398
 msgid "none"
 msgstr ""
 
-#: reader.py:398
+#: reader.py:399
 msgid "Synth: "
 msgstr ""
 
-#: reader.py:399
+#: reader.py:400
 msgid "Speech: "
 msgstr ""
 
-#: reader.py:399
+#: reader.py:400
 msgid "Speech"
 msgstr ""
 
-#: reader.py:403
+#: reader.py:404
 msgid "Failed: "
 msgstr ""
 
-#: reader.py:1109
+#: reader.py:1147
 msgid "Invalid reading list"
 msgstr ""
 
-#: reader.py:1114
+#: reader.py:1152
 msgid "Nothing to read"
 msgstr ""
 
-#: reader.py:1118
+#: reader.py:1156
 msgid "Screen reader has not booted yet"
 msgstr ""
 
-#: nvda_menu.py:126
+#: nvda_menu.py:124
 msgid "About NVDA"
 msgstr ""
 
-#: nvda_menu.py:127
+#: nvda_menu.py:125
 msgid "NVDA version: "
 msgstr ""
 
-#: nvda_menu.py:128
+#: nvda_menu.py:126
 msgid "Python: "
 msgstr ""
 
-#: nvda_commands.py:187
+#: nvda_commands.py:191
 msgid "Object review"
 msgstr ""
 
-#: nvda_commands.py:188
+#: nvda_commands.py:192
 msgid "Document review"
 msgstr ""
 
-#: nvda_commands.py:189
+#: nvda_commands.py:193
 msgid "Screen review"
 msgstr ""
 
-#: nvda_settings_layout.py:287
+#: nvda_settings_layout.py:291
 msgid "Invalid settings snapshot"
 msgstr ""
 
-#: nvda_settings_layout.py:297
+#: nvda_settings_layout.py:301
 msgid "Some settings could not be restored: "
 msgstr ""
 

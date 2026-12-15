@@ -31,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         LocaleHelper.ensureInitialLocale(this)
+        GesturePrefs.attach(this)
 
         state = TextView(this).apply {
             textSize = 20f

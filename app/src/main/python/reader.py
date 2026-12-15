@@ -598,11 +598,21 @@ def get_settings():
 		"availableLanguages": [["Windows", "System default"], ["en", "English"], ["ar", "Arabic"]],
 		"saveConfigurationOnExit": True,
 		"playStartAndExitSounds": True,
+		"touchLayout": "talkback",
+		"touchMode": "object",
+		"readStatusBar": True,
 		"diagnosticLogLevel": DiagnosticLog.getLevelKey(),
 		"booted": _booted,
 	}
 	try:
 		values["diagnosticLogLevel"] = str(DiagnosticLog.getLevelKey())
+	except Exception:
+		pass
+	try:
+		GesturePrefs = jclass("org.talkingeye.nvda.GesturePrefs")
+		values["touchLayout"] = str(GesturePrefs.getTouchLayout())
+		values["touchMode"] = str(GesturePrefs.getTouchMode())
+		values["readStatusBar"] = bool(GesturePrefs.getReadStatusBar())
 	except Exception:
 		pass
 	if not _booted:
@@ -754,6 +764,33 @@ def set_setting(name, value):
 				config.conf.save()
 		except Exception:
 			_log("set_setting(diagnosticLogLevel) failed: " + traceback.format_exc())
+			return "ERROR: " + traceback.format_exc()
+		return "ok"
+	if name == "touchLayout":
+		choice = str(value).strip().lower()
+		if choice not in ("talkback", "nvda"):
+			return "unknown touch layout: " + choice
+		try:
+			jclass("org.talkingeye.nvda.GesturePrefs").setTouchLayout(choice)
+		except Exception:
+			_log("set_setting(touchLayout) failed: " + traceback.format_exc())
+			return "ERROR: " + traceback.format_exc()
+		return "ok"
+	if name == "touchMode":
+		choice = str(value).strip().lower()
+		if choice not in ("object", "text"):
+			return "unknown touch mode: " + choice
+		try:
+			jclass("org.talkingeye.nvda.GesturePrefs").setTouchMode(choice)
+		except Exception:
+			_log("set_setting(touchMode) failed: " + traceback.format_exc())
+			return "ERROR: " + traceback.format_exc()
+		return "ok"
+	if name == "readStatusBar":
+		try:
+			jclass("org.talkingeye.nvda.GesturePrefs").setReadStatusBar(bool(value))
+		except Exception:
+			_log("set_setting(readStatusBar) failed: " + traceback.format_exc())
 			return "ERROR: " + traceback.format_exc()
 		return "ok"
 	if not _booted:

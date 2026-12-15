@@ -207,6 +207,7 @@ class NvdaSettingsActivity : AppCompatActivity() {
                 PanelKind.SPEECH -> SpeechPanel.createView(this, draft)
                 PanelKind.PRIVACY -> PrivacyPanel.createView(this, draft)
                 PanelKind.KEYBOARD -> KeyboardPanel.createView(this, draft)
+                PanelKind.TOUCH -> TouchPanel.createView(this, draft)
                 PanelKind.NONE -> null
             }
             if (panel != null) panelColumn.addView(panel, wrap())

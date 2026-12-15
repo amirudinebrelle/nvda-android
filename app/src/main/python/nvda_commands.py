@@ -35,6 +35,7 @@ COMMANDS = [
 	("REVIEW_PREV_LINE", "Moves review cursor to previous line", "النقل إلى السطر السابق في المراجعة", "port"),
 	("REVIEW_NEXT_LINE", "Moves review cursor to next line", "النقل إلى السطر التالي في المراجعة", "port"),
 	("REVIEW_CURRENT_LINE", "Reports current line in review", "الإعلان عن سطر المراجعة الحالي", "port"),
+	("REVIEW_CURRENT_WORD", "Report current word in review", "الإعلان عن الكلمة الحالية في المراجعة", "nvda"),
 	("REVIEW_NEXT_MODE", "Switches to next review mode", "التبديل إلى وضع المراجعة التالي", "port"),
 	("REVIEW_PREV_MODE", "Switches to previous review mode", "التبديل إلى وضع المراجعة السابق", "port"),
 	("REPORT_FOCUS", "Reports focus", "الإبلاغ عن التركيز الحالي", "nvda"),
@@ -49,6 +50,8 @@ COMMANDS = [
 	("PAUSE_OR_RESUME_FEEDBACK", "Pause or resume speech feedback", "إيقاف النُطق مؤقتاً أو استئنافه", "port"),
 	("CYCLE_SPEECH_MODE", "Cycles speech mode", "التنقل بين أوضاع النطق", "nvda"),
 	("TOGGLE_VOICE_FEEDBACK", "Toggle voice feedback", "تفعيل النُطق أو تعطيله", "port"),
+	("CYCLE_TOUCH_MODE", "Cycle touch mode", "تبديل وضع اللمس", "nvda"),
+	("CYCLE_TOUCH_LAYOUT", "Toggle touch gesture layout", "تبديل تخطيط إيماءات اللمس", "port"),
 	("SELECT_NEXT_SETTING", "Select next reading control", "اختيار الإعداد التالي في حلقة الإعدادات", "port"),
 	("SELECT_PREVIOUS_SETTING", "Select previous reading control", "اختيار الإعداد السابق في حلقة الإعدادات", "port"),
 	("SELECTED_SETTING_NEXT_ACTION", "Adjust current reading control forward", "الإجراء التالي للإعداد المحدد", "port"),
@@ -162,13 +165,14 @@ def _review_move(unit, forward=True):
 		return False
 
 
-def _review_report():
+def _review_report(unit="line"):
 	try:
 		_review_content()
 		import review_cursor
 		import reader
 
-		reader.on_focus(review_cursor.report_current(), on_demand=True)
+		text = review_cursor.report(unit) if unit != "line" else review_cursor.report_current()
+		reader.on_focus(text, on_demand=True)
 		return True
 	except Exception:
 		_diag.log("review report failed: " + traceback.format_exc())
@@ -205,6 +209,7 @@ _NVDA_SIDE = {
 	"REVIEW_PREV_LINE": lambda: _review_move("line", False),
 	"REVIEW_NEXT_LINE": lambda: _review_move("line", True),
 	"REVIEW_CURRENT_LINE": _review_report,
+	"REVIEW_CURRENT_WORD": lambda: _review_report("word"),
 	"REVIEW_NEXT_MODE": lambda: _review_mode(True),
 	"REVIEW_PREV_MODE": lambda: _review_mode(False),
 	"SAVE_CONFIGURATION": _save_configuration,

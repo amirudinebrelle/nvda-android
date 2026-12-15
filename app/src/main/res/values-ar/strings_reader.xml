@@ -120,7 +120,7 @@
     <!-- من NVDA: "NVDA menu" و"Shows the NVDA menu". والباقي نص التطبيق. -->
     <string name="ui_open_menu">قائمة NVDA</string>
     <string name="settings_menu_title">قائمة NVDA</string>
-    <string name="settings_port_command"> (من هذا التطبيق)</string>
+    <string name="settings_port_command">" (من هذا التطبيق)"</string>
 
     <!-- نصوص التطبيق: مدير الإضافات. -->
     <string name="settings_addons_title">مدير الإضافات</string>
@@ -201,4 +201,5 @@
     <string name="log_export_failed_reason">تعذّر تصدير السجل: %1$s</string>
     <string name="log_empty">لا يوجد سجل بعد</string>
     <string name="gesture_fingerprint_unavailable">لا يعمل إلا على مستشعر بصمات، وهو غير موثوق</string>
+    <string name="settings_gestures_layout_mode">التخطيط الحالي: %1$s (%2$s)</string>
 </resources>

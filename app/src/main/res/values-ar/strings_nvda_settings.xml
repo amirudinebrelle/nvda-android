@@ -76,6 +76,16 @@
     <string name="nvda_general_start_exit_sounds">إصدار أصوات عند تشغيل NVDA أو إغلاقه</string>
     <string name="nvda_general_logging_level">مستوى التسجيل:</string>
 
+    <!-- لوحة التفاعل باللمس -->
+    <string name="nvda_touch_layout">تخطيط إيماءات اللمس:</string>
+    <string name="nvda_touch_layout_talkback">TalkBack</string>
+    <string name="nvda_touch_layout_nvda">NVDA</string>
+    <string name="nvda_touch_mode">وضع اللمس (تخطيط NVDA):</string>
+    <string name="nvda_touch_mode_object">وضع الكائن</string>
+    <string name="nvda_touch_mode_text">وضع النص</string>
+    <string name="nvda_touch_read_status_bar">قراءة شريط الحالة (البطارية، الإشارة، الساعة)</string>
+    <string name="nvda_touch_open_gestures">تخصيص إيماءات الإدخال...</string>
+
     <!-- Speech panel: the 24 items of docs/SPEC-UI-AR.txt in the spec's order. The labels
          are label-map.json minus NVDA's "&" mnemonic marker. "Change", "Report language
          changes" and "Say all reads by" have no Arabic msgstr in the bundle, so they stay

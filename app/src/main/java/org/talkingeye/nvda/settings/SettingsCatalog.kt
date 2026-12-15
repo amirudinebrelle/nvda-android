@@ -21,6 +21,7 @@ enum class PanelKind {
     SPEECH,
     PRIVACY,
     KEYBOARD,
+    TOUCH,
 }
 
 /**
@@ -130,9 +131,9 @@ object SettingsCatalog {
             "touch_interaction",
             R.string.nvda_category_touch_interaction,
             "Touch Interaction",
-            CategoryStatus.NOT_PORTED,
-            R.string.nvda_reason_touch_interaction,
-            PanelKind.NONE,
+            CategoryStatus.PORTED,
+            null,
+            PanelKind.TOUCH,
         ),
         SettingsCategory(
             "review_cursor",
