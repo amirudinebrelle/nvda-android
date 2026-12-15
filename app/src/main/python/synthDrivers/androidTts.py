@@ -116,6 +116,10 @@ class SynthDriver(synthDriverHandler.SynthDriver):
 			return
 		_notifyFinished(indexes)
 
+	def is_idle(self) -> bool:
+		with self._lock:
+			return not self._pendingIndexes
+
 	def cancel(self):
 		with self._lock:
 			self._pendingIndexes.clear()

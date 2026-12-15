@@ -61,11 +61,37 @@ class _Permissive(types.ModuleType):
 
 def _make(name, attrs=None):
 	module = _Permissive(name)
+	module.__path__ = []
 	if attrs:
 		for key, value in attrs.items():
 			setattr(module, key, value)
 	sys.modules[name] = module
 	return module
+
+
+def _install_stub_finder(prefixes):
+	import importlib.abc
+	import importlib.machinery
+
+	class _StubFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+		def find_spec(self, fullname, path=None, target=None):
+			top = fullname.split(".", 1)[0]
+			if top in prefixes and fullname not in sys.modules:
+				return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
+			return None
+
+		def create_module(self, spec):
+			module = _Permissive(spec.name)
+			module.__path__ = []
+			return module
+
+		def exec_module(self, module):
+			pass
+
+	if not any(getattr(f, "_nvda_android_stub_finder", False) for f in sys.meta_path):
+		finder = _StubFinder()
+		finder._nvda_android_stub_finder = True
+		sys.meta_path.append(finder)
 
 
 _WX_CONSTANTS = {}
@@ -148,15 +174,30 @@ def install():
 	if not hasattr(builtins, "WindowsError"):
 		builtins.WindowsError = OSError
 	_make("NVDAHelper")
-	_make("_buildVersion", {"version_year": 2026, "version_major": 3, "version_minor": 2, "version": "2026.3.2"})
-	for name in (
+	_make(
+		"_buildVersion",
+		{
+			"version_year": 2026,
+			"version_major": 3,
+			"version_minor": 2,
+			"version": "2026.3.2",
+			"version_build": 0,
+			"publisher": "Talking Eye",
+			"updateVersionType": None,
+		},
+	)
+	stub_packages = (
 		"appModules", "browseMode", "comtypes", "detect_secrets", "eventHandler",
 		"globalCommands", "gui", "installer", "keyboardHandler", "louis",
 		"mouseHandler", "serial", "speechViewer", "winAPI", "winUser",
 		"windowUtils", "wx", "NVDAObjects", "mathPres", "requests", "louisHelper",
 		"braille", "brailleTables", "brailleInput", "brailleDisplayDrivers", "hwIo",
-	):
+	)
+	for name in stub_packages:
 		_make(name)
+	_install_stub_finder(set(stub_packages) | {"NVDAHelper"})
+	# speechViewer must report inactive so speech.speak does not push every utterance into a stub.
+	sys.modules["speechViewer"].isActive = False
 	# "ui" is deliberately absent: the port ships a real ui.py (message, browseableMessage), so
 	# add-ons that announce themselves through NVDA's own API are heard instead of hitting a stub.
 	_make("winVersion", {"getWinVersion": lambda: (10, 0, 0), "isWin10": lambda: True, "isWin11": lambda: False})
@@ -170,8 +211,10 @@ def install():
 
 	_make("detect_secrets.settings", {"default_settings": contextlib.nullcontext})
 	_install_wx()
+	sys.modules["wx"].__path__ = []
 	import blockAction as _blockAction
 	sys.modules["gui"].blockAction = _blockAction
+	sys.modules["gui.blockAction"] = _blockAction
 	# The `gui` module is a permissive stub, so an add-on that adds its item to NVDA's Tools menu
 	# was appending to nothing. android_menu gives it a real menu that records the item and the
 	# handler bound to it, so the item can be shown and run.

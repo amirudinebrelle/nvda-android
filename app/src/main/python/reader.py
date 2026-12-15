@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import traceback
 import types
 
@@ -18,6 +19,7 @@ LOCALE = "ar"
 lines = []
 _nvda_status = "لم يُجرَّب"
 _booted = False
+_boot_lock = threading.Lock()
 
 
 def _install_win_bindings():
@@ -227,22 +229,36 @@ def _boot():
 	except Exception:
 		_log("synth list FAILED: " + traceback.format_exc())
 	_log("saved synth setting: " + repr(chosen))
+	import speech
+
+	active_name = None
 	for candidate in (chosen, "espeak", "androidTts"):
 		try:
 			result = synthDriverHandler.setSynth(candidate)
 			_log("setSynth(%s) returned %r" % (candidate, result))
 			if result:
+				active_name = getattr(synthDriverHandler.getSynth(), "name", None) or candidate
 				break
 		except Exception:
 			_log("setSynth(%s) raised: %s" % (candidate, traceback.format_exc()))
+	if active_name:
+		try:
+			config.conf["speech"]["synth"] = active_name
+		except Exception:
+			pass
+	speech.initialize()
+	if active_name:
+		current_synth = synthDriverHandler.getSynth()
+		if current_synth is None or getattr(current_synth, "name", None) != active_name:
+			try:
+				synthDriverHandler.setSynth(active_name)
+			except Exception:
+				_log("restore active synth failed: " + traceback.format_exc())
 	try:
 		active = synthDriverHandler.getSynth()
 		_log("active synth: %r" % (active,))
 	except Exception:
 		_log("active synth unknown: " + traceback.format_exc())
-	import speech
-
-	speech.initialize()
 
 	# Open the sink only after speech.initialize(): that call sets the synthesizer again, which
 	# terminates the driver we just made and builds a fresh one. Opening before it wasted an
@@ -281,7 +297,18 @@ def _boot():
 		# does this when it opens, but a fresh boot has not opened it.
 		# isFirstLoad completes a pending install, which is what turns an installed add-on into a
 		# running one; without it a fresh install stays pending and never loads.
+		# Load persisted add-on enable/disable state before scanning so disabled add-ons stay disabled.
+		try:
+			addonHandler.state.load()
+			addonHandler.disableAddonsIfAny()
+		except Exception:
+			_log("add-on state load failed: " + traceback.format_exc())
 		list(addonHandler.getAvailableAddons(refresh=True, isFirstLoad=True))
+		try:
+			addonHandler.state.cleanupRemovedDisabledAddons()
+			addonHandler.state.save()
+		except Exception:
+			pass
 		# Say why each add-on is or is not running, so the condition is measured rather than guessed.
 		try:
 			for addon in addonHandler.getAvailableAddons():
@@ -317,7 +344,9 @@ def _report():
 	global _nvda_status
 	parts = []
 	try:
-		_boot()
+		with _boot_lock:
+			if not _booted:
+				_boot()
 		import languageHandler
 
 		parts.append("لوج NVDA شغال: nvda")
@@ -355,10 +384,10 @@ def on_speech_done(utteranceId=None):
 		if hook is not None:
 			hook(utteranceId)
 	except Exception:
-		lines.append("ERROR: " + traceback.format_exc())
+		_log("on_speech_done failed: " + traceback.format_exc())
 
 
-def on_focus(text):
+def on_focus(text, on_demand=False):
 	global lines, _say_all_stop
 	try:
 		# Anything new being announced ends a say all, the way NVDA stops reading when the reader
@@ -373,12 +402,29 @@ def on_focus(text):
 			# NVDA's own touch exploration (screenExplorer.ScreenExplorer.moveTo) cancels
 			# speech before announcing a newly touched object, so the announcement follows
 			# the finger instead of queueing behind everything touched before it.
-			speech.cancelSpeech()
-			speech.speakMessage(text)
+			if on_demand:
+				with speech.allowOnDemandSpeech():
+					speech.cancelSpeech()
+					speech.speakMessage(text)
+			else:
+				speech.cancelSpeech()
+				speech.speakMessage(text)
 		else:
 			SpeechBridge.speak(text)
 	except Exception:
-		lines.append("ERROR: " + traceback.format_exc())
+		_log("on_focus failed: " + traceback.format_exc())
+
+
+def echo_characters():
+	"""Fast read of NVDA's typing echo setting for onSelectionChanged without full JSON serialization."""
+	if not _booted:
+		return json.dumps(values)
+	try:
+		import config
+
+		return bool(config.conf["keyboard"]["speakTypedCharacters"])
+	except Exception:
+		return True
 
 
 def on_typed(text):
@@ -397,7 +443,7 @@ def on_typed(text):
 		for ch in text:
 			speech.speakTypedCharacters(ch)
 	except Exception:
-		lines.append("ERROR: " + traceback.format_exc())
+		_log("on_typed failed: " + traceback.format_exc())
 
 
 def _feature_flag_name(raw):
@@ -422,6 +468,53 @@ def _int_list(value):
 	if callable(length):
 		return [int(value.get(index)) for index in range(int(length()))]
 	return [int(item) for item in value]
+
+
+_synth_options_cache = {
+	"androidTts": {
+		"voices": [["default", "Android"]],
+		"variants": [],
+	},
+}
+
+
+def _cache_synth_options(synth):
+	if synth is None:
+		return
+	name = getattr(synth, "name", "")
+	if not name:
+		return
+	voices = []
+	try:
+		for identifier, info in synth.availableVoices.items():
+			voices.append([identifier, info.displayName])
+	except Exception:
+		pass
+	variants = []
+	try:
+		if synth.isSupported("variant"):
+			for identifier, info in synth.availableVariants.items():
+				variants.append([identifier, info.displayName])
+	except Exception:
+		pass
+	_synth_options_cache[name] = {
+		"voices": voices,
+		"variants": variants,
+	}
+
+
+def synth_options(synth_name):
+	"""Return cached [voices, variants] for a synthesizer without interrupting active audio."""
+	name = str(synth_name or "")
+	try:
+		import synthDriverHandler
+
+		active = synthDriverHandler.getSynth()
+		if active is not None:
+			_cache_synth_options(active)
+	except Exception:
+		pass
+	return json.dumps(_synth_options_cache.get(name, {"voices": [], "variants": []}))
 
 
 def get_settings():
@@ -458,6 +551,8 @@ def get_settings():
 		"multiPressTimeout": 500,
 		"booted": _booted,
 	}
+	if not _booted:
+		return json.dumps(values)
 	try:
 		import config
 
@@ -467,6 +562,8 @@ def get_settings():
 		values["echoWords"] = bool(config.conf["keyboard"]["speakTypedWords"])
 	except Exception:
 		lines.append("ERROR: " + traceback.format_exc())
+	if not _booted:
+		return json.dumps(values)
 	try:
 		import config
 
@@ -505,6 +602,7 @@ def get_settings():
 			except Exception:
 				pass
 			values["voices"] = voices
+			_cache_synth_options(synth)
 			synths = []
 			try:
 				for name, description in synthDriverHandler.getSynthList():
@@ -514,6 +612,8 @@ def get_settings():
 			values["synths"] = synths
 	except Exception:
 		lines.append("ERROR: " + traceback.format_exc())
+	if not _booted:
+		return json.dumps(values)
 	try:
 		import config
 
@@ -521,6 +621,8 @@ def get_settings():
 		values["autoDialect"] = bool(config.conf["speech"]["autoDialectSwitching"])
 	except Exception:
 		lines.append("ERROR: " + traceback.format_exc())
+	if not _booted:
+		return json.dumps(values)
 	try:
 		import config
 
@@ -551,6 +653,8 @@ def get_settings():
 
 def set_setting(name, value):
 	"""Change one setting in NVDA's config and save it, so it survives a restart."""
+	if not _booted:
+		return json.dumps(values)
 	try:
 		import config
 
@@ -564,9 +668,10 @@ def set_setting(name, value):
 		elif name == "symbolLevel":
 			config.conf["speech"]["symbolLevel"] = int(value) * 100
 		elif name == "echoChars":
-			config.conf["keyboard"]["speakTypedCharacters"] = bool(value)
+			# Use 2 (ALWAYS) for True because api.getFocusObject() is None on Android.
+			config.conf["keyboard"]["speakTypedCharacters"] = 2 if bool(value) else 0
 		elif name == "echoWords":
-			config.conf["keyboard"]["speakTypedWords"] = bool(value)
+			config.conf["keyboard"]["speakTypedWords"] = 2 if bool(value) else 0
 		elif name == "keyboardLayout":
 			layout = str(value).strip().lower()
 			if layout not in ("desktop", "laptop"):
@@ -832,14 +937,24 @@ def cancel_speech():
 		return "ERROR: " + traceback.format_exc()
 
 
-def _sink_idle():
-	"""True when the audio sink has played everything it was given.
+def read_manifest(path):
+	"""Delegate manifest reading to addon_store so callers on reader or addon_store both work."""
+	import addon_store
 
-	On the phone the sink reports frames, so this paces say all the way NVDA does: one piece at a
-	time, each finishing before the next begins. On the desktop harness the sink is a stub that
-	reports nothing, so the check answers "idle" and the sequence runs at test speed instead of
-	waiting for audio that never plays.
-	"""
+	return addon_store.read_manifest(path)
+
+
+def _sink_idle():
+	"""True when the active speech sink has finished playing its current utterance."""
+	try:
+		import synthDriverHandler
+
+		synth = synthDriverHandler.getSynth()
+		is_idle = getattr(synth, "is_idle", None)
+		if callable(is_idle):
+			return bool(is_idle())
+	except Exception:
+		pass
 	try:
 		import nvwave
 
@@ -881,20 +996,21 @@ def say_all(items):
 	try:
 		import speech
 
-		for text in texts:
-			if _say_all_stop:
-				break
-			speech.speakMessage(text)
-			spoken += 1
-			_say_all_position = spoken
-			deadline = time.time() + 30
-			while not _sink_idle():
+		with speech.allowOnDemandSpeech():
+			for text in texts:
 				if _say_all_stop:
 					break
-				if time.time() > deadline:
-					_log("say_all: sink did not drain, moving on")
-					break
-				time.sleep(0.04)
+				speech.speakMessage(text)
+				spoken += 1
+				_say_all_position = spoken
+				deadline = time.time() + 30
+				while not _sink_idle():
+					if _say_all_stop:
+						break
+					if time.time() > deadline:
+						_log("say_all: sink did not drain, moving on")
+						break
+					time.sleep(0.04)
 	finally:
 		_log("say all: read %d of %d" % (spoken, len(texts)))
 	return "read %d of %d" % (spoken, len(texts))
@@ -929,14 +1045,21 @@ def _collect_addon_errors():
 		import globalPluginHandler
 		import importlib
 
-		for addon in addonHandler.getAvailableAddons(refresh=False):
+		for addon in addonHandler.getRunningAddons():
 			pluginDir = os.path.join(addon.path, "globalPlugins")
 			if not os.path.isdir(pluginDir):
 				continue
 			for entry in sorted(os.listdir(pluginDir)):
-				if not entry.endswith(".py") or entry.startswith("_"):
+				if entry.startswith("_"):
 					continue
-				module = "globalPlugins." + entry[:-3]
+				full = os.path.join(pluginDir, entry)
+				if entry.endswith(".py"):
+					mod_name = entry[:-3]
+				elif os.path.isdir(full) and os.path.isfile(os.path.join(full, "__init__.py")):
+					mod_name = entry
+				else:
+					continue
+				module = "globalPlugins." + mod_name
 				try:
 					importlib.import_module(module)
 				except Exception:

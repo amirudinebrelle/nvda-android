@@ -1117,6 +1117,27 @@ def getIndentationSpeech(indentation: str, formatConfig: dict[str, bool]) -> Spe
 # C901 'speak' is too complex
 # Note: when working on speak, look for opportunities to simplify
 # and move logic out into smaller helper functions.
+from contextlib import contextmanager
+import threading
+
+_onDemandLocal = threading.local()
+
+
+@contextmanager
+def allowOnDemandSpeech():
+	"""Allow speech in SpeechMode.onDemand for explicit Android commands."""
+	prev = getattr(_onDemandLocal, "allowed", False)
+	_onDemandLocal.allowed = True
+	try:
+		yield
+	finally:
+		_onDemandLocal.allowed = prev
+
+
+def isOnDemandSpeechAllowed() -> bool:
+	return bool(getattr(_onDemandLocal, "allowed", False))
+
+
 def speak(
 	speechSequence: SpeechSequence,
 	symbolLevel: characterProcessing.SymbolLevel | None = None,
@@ -1156,6 +1177,7 @@ def speak(
 			(script and getattr(script, "speakOnDemand", False))
 			or inputCore.manager.isInputHelpActive
 			or (SayAllHandler.isRunning() and SayAllHandler.startedFromScript)
+			or isOnDemandSpeechAllowed()
 		):
 			pass  # Do nothing and continue
 		else:

@@ -187,48 +187,51 @@ def install(path):
 		if not os.path.isfile(os.path.join(unpacked, "manifest.ini")):
 			shutil.rmtree(unpacked, ignore_errors=True)
 			return "هذا الملف لا يحتوي manifest.ini، فليس حزمة إضافة NVDA"
-		bundle = handler.createAddonBundleFromPath(unpacked)
-		if bundle is None:
-			return "هذا ليس ملف إضافة NVDA"
-		# An update replaces the installed copy. NVDA finishes that on its next start by
-		# removing the old bundle and then completing the pending install; there is no NVDA
-		# restart here, so both steps run now, in that order. A fresh install finds nothing.
-		previous = _find(bundle.manifest.get("name", ""))
-		addon = handler.installAddonBundle(bundle)
-		if addon is None:
-			return "فشل تثبيت الإضافة، انظر تقرير التشخيص"
-		# His path first: a bundle whose own install task failed is not installed, and an update
-		# goes through NVDA's own remove-then-complete sequence.
-		problems = getattr(bundle, "_installExceptions", None) or []
-		if problems:
-			return "الإضافة غير صالحة: " + str(problems[0])
-		if previous is not None and previous.path != addon.path:
-			previous.requestRemove()
-			previous.completeRemove(runUninstallTask=True)
-		completed = addon.completeInstall()
-		if completed is None:
-			# The old copy can still block the move (the pending folder stays behind). Clear that
-			# one add-on's folder once and retry, and never report success for a pending install.
-			_diag.log("add-on %s: replacing the installed copy with the new version" % addon.name)
-			try:
-				if os.path.isdir(addon.installPath):
-					shutil.rmtree(addon.installPath)
-			except Exception:
-				_diag.log("add-on %s: could not clear the old copy: %s" % (addon.name, traceback.format_exc()))
-			completed = addon.completeInstall()
-		if completed is None:
-			_diag.log("add-on %s: install did not complete" % addon.name)
-			return "لم يكتمل تثبيت الإضافة، ولم تُستبدل النسخة القديمة. انظر تقرير التشخيص"
-		# completeInstall clears the pending-install flag but does not write it, so without this
-		# the next boot would read a stale pending install from the state file.
 		try:
-			handler.state.save()
-		except Exception:
-			_diag.log("state save after install failed: " + traceback.format_exc())
-		_refresh()
-		_diag.log("add-on installed: " + addon.name)
-		reload_plugins()
-		return "ok"
+			bundle = handler.createAddonBundleFromPath(unpacked)
+			if bundle is None:
+				return "هذا ليس ملف إضافة NVDA"
+			# An update replaces the installed copy. NVDA finishes that on its next start by
+			# removing the old bundle and then completing the pending install; there is no NVDA
+			# restart here, so both steps run now, in that order. A fresh install finds nothing.
+			previous = _find(bundle.manifest.get("name", ""))
+			addon = handler.installAddonBundle(bundle)
+			if addon is None:
+				return "فشل تثبيت الإضافة، انظر تقرير التشخيص"
+			# His path first: a bundle whose own install task failed is not installed, and an update
+			# goes through NVDA's own remove-then-complete sequence.
+			problems = getattr(bundle, "_installExceptions", None) or []
+			if problems:
+				return "الإضافة غير صالحة: " + str(problems[0])
+			if previous is not None and previous.path != addon.path:
+				previous.requestRemove()
+				previous.completeRemove(runUninstallTask=True)
+			completed = addon.completeInstall()
+			if completed is None:
+				# The old copy can still block the move (the pending folder stays behind). Clear that
+				# one add-on's folder once and retry, and never report success for a pending install.
+				_diag.log("add-on %s: replacing the installed copy with the new version" % addon.name)
+				try:
+					if os.path.isdir(addon.installPath):
+						shutil.rmtree(addon.installPath)
+				except Exception:
+					_diag.log("add-on %s: could not clear the old copy: %s" % (addon.name, traceback.format_exc()))
+				completed = addon.completeInstall()
+			if completed is None:
+				_diag.log("add-on %s: install did not complete" % addon.name)
+				return "لم يكتمل تثبيت الإضافة، ولم تُستبدل النسخة القديمة. انظر تقرير التشخيص"
+			# completeInstall clears the pending-install flag but does not write it, so without this
+			# the next boot would read a stale pending install from the state file.
+			try:
+				handler.state.save()
+			except Exception:
+				_diag.log("state save after install failed: " + traceback.format_exc())
+			_refresh()
+			_diag.log("add-on installed: " + addon.name)
+			reload_plugins()
+			return "ok"
+		finally:
+			shutil.rmtree(unpacked, ignore_errors=True)
 	except addonHandler.AddonError as invalid:
 		_diag.log("add-on manifest rejected: " + str(invalid))
 		return "بيانات الإضافة غير صالحة: " + str(invalid)
@@ -247,12 +250,21 @@ def _find(name):
 
 def set_enabled(name, enabled):
 	try:
+		handler = _handler()
 		addon = _find(str(name))
 		if addon is None:
 			return "الإضافة غير موجودة"
+		want = bool(enabled)
 		# NVDA's Addon has one method for both states: enable(True) / enable(False).
-		addon.enable(bool(enabled))
-		_diag.log("add-on " + str(name) + " enabled=" + str(bool(enabled)))
+		addon.enable(want)
+		try:
+			handler.state.save()
+		except Exception:
+			_diag.log("state save after enable failed: " + traceback.format_exc())
+		_refresh()
+		if want:
+			reload_plugins()
+		_diag.log("add-on " + str(name) + " enabled=" + str(want))
 		return "ok"
 	except Exception:
 		_diag.log("set_enabled failed: " + traceback.format_exc())
@@ -294,14 +306,8 @@ def reload_plugins():
 		# A freshly installed add-on is not marked as running yet, and NVDA only puts running
 		# add-ons on the package path, so the new one has to be marked and added here.
 		for addon in addonHandler.getAvailableAddons(refresh=True):
-			if getattr(addon, "isDisabled", False):
+			if getattr(addon, "isDisabled", False) or not getattr(addon, "isRunning", False):
 				continue
-			try:
-				from addonHandler.state import AddonStateCategory
-
-				addonHandler.state[AddonStateCategory.RUNNING].add(addon.name)
-			except Exception:
-				pass
 			try:
 				addon.addToPackagePath(globalPlugins)
 			except Exception:

@@ -28,18 +28,41 @@ _offset = 0
 _last_report = ""
 
 
-def set_content(items):
-	"""Hand the cursor the text to review, in reading order, and put it at the start."""
+def set_content(items, reset=False):
+	"""Hand the cursor the text to review, in reading order.
+
+	Only resets cursor position when forced or when the screen content actually changes,
+	so consecutive review commands advance through the text instead of jumping back to 0.
+	"""
 	global _pieces, _piece, _offset
 	try:
 		pieces = items if isinstance(items, (list, tuple)) else json.loads(items)
 	except Exception:
 		_diag.log("review: unreadable content: " + traceback.format_exc())
 		return "المحتوى غير صالح"
-	_pieces = [str(piece) for piece in pieces]
+	new_pieces = [str(piece) for piece in pieces]
+	if not reset and new_pieces == _pieces:
+		_clamp()
+		return "ok"
+	_pieces = new_pieces
+	if reset or _piece >= len(_pieces):
+		_piece = 0
+		_offset = 0
+	else:
+		_clamp()
+	return "ok"
+
+
+def has_content():
+	return bool(_pieces)
+
+
+def invalidate():
+	"""Clear cached review pieces so the next review command fetches fresh screen text."""
+	global _pieces, _piece, _offset
+	_pieces = []
 	_piece = 0
 	_offset = 0
-	return "ok"
 
 
 def set_mode(mode):
@@ -130,9 +153,20 @@ def move(unit, forward=True):
 				else:
 					_offset = max(len(text) - 1, 0)
 		else:
-			_offset = max(start - 1, 0)
-			start, _ = _word_bounds(text, _offset)
-			_offset = start
+			if start > 0:
+				pos = start - 1
+				while pos > 0 and text[pos].isspace():
+					pos -= 1
+				start, _ = _word_bounds(text, pos)
+				_offset = start
+			elif _piece > 0:
+				_piece -= 1
+				prev_text = _current_piece()
+				pos = max(len(prev_text) - 1, 0)
+				while pos > 0 and prev_text[pos].isspace():
+					pos -= 1
+				start, _ = _word_bounds(prev_text, pos)
+				_offset = start
 	else:
 		if forward:
 			if _piece + 1 < len(_pieces):

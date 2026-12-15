@@ -91,7 +91,8 @@ def _pause_or_resume():
 	try:
 		import reader
 
-		return reader.toggle_pause() == "paused"
+		reader.toggle_pause()
+		return True
 	except Exception:
 		_diag.log("pause failed: " + traceback.format_exc())
 		return False
@@ -121,7 +122,7 @@ def _cycle_speech_mode():
 		name = speech_settings.cycle_speech_mode()
 		import reader
 
-		reader.on_focus(speech_settings.speech_mode_label(name))
+		reader.on_focus(speech_settings.speech_mode_label(name), on_demand=True)
 		return True
 	except Exception:
 		_diag.log("cycle speech mode failed: " + traceback.format_exc())
@@ -131,8 +132,8 @@ def _cycle_speech_mode():
 def _review_content():
 	"""Ask the accessibility service for the text on screen, in reading order.
 
-	The review cursor does not read the screen itself: the service owns the accessibility tree, so
-	the content is fetched when a review command runs and the cursor is put at its start.
+	Updates cached review pieces only when screen content actually changes so the cursor
+	position is preserved across consecutive review commands.
 	"""
 	try:
 		from java import jclass
@@ -152,7 +153,7 @@ def _review_move(unit, forward=True):
 		import review_cursor
 		import reader
 
-		reader.on_focus(review_cursor.move(unit, forward))
+		reader.on_focus(review_cursor.move(unit, forward), on_demand=True)
 		return True
 	except Exception:
 		_diag.log("review move failed: " + traceback.format_exc())
@@ -165,7 +166,7 @@ def _review_report():
 		import review_cursor
 		import reader
 
-		reader.on_focus(review_cursor.report_current())
+		reader.on_focus(review_cursor.report_current(), on_demand=True)
 		return True
 	except Exception:
 		_diag.log("review report failed: " + traceback.format_exc())
@@ -181,7 +182,7 @@ def _review_mode(forward=True):
 		review_cursor.next_mode(forward)
 		mode = _json.loads(review_cursor.state()).get("mode", "")
 		labels = {"object": "مراجعة الكائن", "document": "مراجعة المستند", "screen": "مراجعة الشاشة"}
-		reader.on_focus(labels.get(mode, mode))
+		reader.on_focus(labels.get(mode, mode), on_demand=True)
 		return True
 	except Exception:
 		_diag.log("review mode failed: " + traceback.format_exc())
