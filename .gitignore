@@ -18,6 +18,10 @@ release.properties
 # Chaquopy generated artifacts
 app/build/
 
+# Python bytecode
+__pycache__/
+*.pyc
+
 # OS / temporary files
 .DS_Store
 *~

@@ -10,10 +10,6 @@ plugins {
 val keystorePropsFile = rootProject.file("release.properties")
 val keystoreProps = Properties()
 
-if (keystorePropsFile.exists()) {
-    keystoreProps.load(FileInputStream(keystorePropsFile))
-}
-
 val hasValidSigningProps = keystorePropsFile.exists().also { exists ->
     if (exists) {
         FileInputStream(keystorePropsFile).use { keystoreProps.load(it) }
@@ -54,7 +50,7 @@ android {
         versionName = "1.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
         
         vectorDrawables { 
