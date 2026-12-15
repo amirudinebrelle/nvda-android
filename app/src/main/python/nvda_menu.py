@@ -16,6 +16,7 @@ ITEMS = [
 
 	("preferences", "تفضيلات", 1, "header", "preferences", ""),
 	("settings_speech", "النُطق", 2, "section", "settings_speech", ""),
+	("settings_privacy", "الخصوصية والأمان", 2, "section", "settings_privacy", ""),
 	("settings_gestures", "تخصيص اختصارات NVDA", 2, "section", "gestures", ""),
 	("settings_keyboard", "لوحة المفاتيح", 2, "section", "settings_keyboard", ""),
 	("settings_general", "عام", 2, "unavailable", "",

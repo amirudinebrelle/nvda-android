@@ -2,6 +2,7 @@ package org.talkingeye.nvda
 
 import android.app.AlertDialog
 import android.os.Bundle
+import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
@@ -671,6 +672,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         root.removeAllViews()
         addMenuRows(root)
+        val first = if (root.childCount > 0) root.getChildAt(0) else null
+        first?.post {
+            first.requestFocus()
+            first.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        }
     }
 
     private fun openSection(section: String) {
@@ -681,8 +687,12 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(android.content.Intent(this, org.talkingeye.nvda.settings.PreferencesScreen::class.java))
                 return
             }
-            "settings_speech", "settings_keyboard" -> {
-                val category = if (section == "settings_speech") "speech" else "keyboard"
+            "settings_speech", "settings_privacy", "settings_keyboard" -> {
+                val category = when (section) {
+                    "settings_speech" -> "speech"
+                    "settings_privacy" -> "privacy_security"
+                    else -> "keyboard"
+                }
                 startActivity(
                     android.content.Intent(this, org.talkingeye.nvda.settings.NvdaSettingsActivity::class.java)
                         .putExtra(org.talkingeye.nvda.settings.NvdaSettingsActivity.EXTRA_CATEGORY, category),

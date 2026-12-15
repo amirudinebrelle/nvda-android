@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import java.io.BufferedWriter
 import java.io.File
@@ -22,11 +23,11 @@ object DiagnosticLog {
     private const val MAX_LINES = 8000
     private const val MAX_EXIT_REASONS = 8
     private const val MAX_HISTORY_CHARS = 20000
-    private const val MAX_LOGCAT_LINES = 600
+    private const val MAX_LOGCAT_LINES = 1500
     private const val MAX_LOGCAT_LINE_CHARS = 600
     private const val CRASH_HISTORY_FILE = "crash_history.txt"
     private const val PREFS_FILE = "diagnostics"
-    private const val KEY_LOG_LEVEL = "log_level"
+    private const val KEY_LOG_LEVEL = "log_level_v2"
 
     enum class LogLevel(val key: String) {
         MINIMAL("minimal"),
@@ -35,7 +36,7 @@ object DiagnosticLog {
 
         companion object {
             fun fromKey(raw: String?): LogLevel =
-                values().firstOrNull { it.key == raw?.trim()?.lowercase(Locale.US) } ?: MINIMAL
+                values().firstOrNull { it.key == raw?.trim()?.lowercase(Locale.US) } ?: DETAILED
         }
     }
 
@@ -52,7 +53,10 @@ object DiagnosticLog {
     private var writer: BufferedWriter? = null
 
     @Volatile
-    private var currentLevel: LogLevel = LogLevel.MINIMAL
+    private var currentLevel: LogLevel = LogLevel.DETAILED
+
+    @Volatile
+    private var lastLineElapsedMs: Long = -1L
 
     private val lock = Any()
     private val lines = ArrayDeque<String>()
@@ -252,8 +256,15 @@ object DiagnosticLog {
 
     @JvmStatic
     fun add(line: String) {
-        val stamped = lineFormat.format(Date()) + " " + line
+        val elapsed = SystemClock.elapsedRealtime()
+        val now = Date()
+        val stamp: String
+        val stamped: String
         synchronized(lock) {
+            val delta = if (lastLineElapsedMs < 0L) 0L else (elapsed - lastLineElapsedMs).coerceAtLeast(0L)
+            lastLineElapsedMs = elapsed
+            stamp = lineFormat.format(now)
+            stamped = "$stamp [+${delta}ms] $line @$stamp"
             lines.addLast(stamped)
             while (lines.size > MAX_LINES) {
                 lines.removeFirst()

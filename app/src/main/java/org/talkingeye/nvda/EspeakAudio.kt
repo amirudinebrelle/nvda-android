@@ -475,6 +475,10 @@ object EspeakAudio {
 
     /** Log at most one line per key per second, with a count of what was held back. */
     private fun logThrottled(key: String, text: String) {
+        if (DiagnosticLog.isDetailedEnabled()) {
+            DiagnosticLog.add("audio[$key] $text")
+            return
+        }
         val now = System.currentTimeMillis()
         synchronized(logLock) {
             val last = lastLogAt[key] ?: 0L

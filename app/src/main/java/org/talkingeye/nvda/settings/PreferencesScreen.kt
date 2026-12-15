@@ -40,6 +40,14 @@ class PreferencesScreen : AppCompatActivity() {
             },
         )
         column.addView(
+            action(getString(R.string.nvda_category_privacy_security)) {
+                startActivity(
+                    Intent(this@PreferencesScreen, NvdaSettingsActivity::class.java)
+                        .putExtra(NvdaSettingsActivity.EXTRA_CATEGORY, "privacy_security"),
+                )
+            },
+        )
+        column.addView(
             action(getString(R.string.settings_dictionaries)) {
                 chooseDictionary()
             },

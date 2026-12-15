@@ -3,6 +3,7 @@ package org.talkingeye.nvda
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 
@@ -19,7 +20,7 @@ class EventQueue(
 
     private val worker = HandlerThread(
         WORKER_NAME,
-        Process.THREAD_PRIORITY_DEFAULT
+        Process.THREAD_PRIORITY_URGENT_DISPLAY
     ).apply {
         start()
     }
@@ -31,7 +32,9 @@ class EventQueue(
     private var stopped = false
 
     private var pendingWindow: AccessibilityEvent? = null
+    private var pendingWindowAt: Long = 0L
     private var pendingInteractive: AccessibilityEvent? = null
+    private var pendingInteractiveAt: Long = 0L
     private var drainPosted = false
 
     /**
@@ -42,6 +45,9 @@ class EventQueue(
     fun offer(event: AccessibilityEvent) {
         val copy = AccessibilityEvent.obtain(event)
         val isWindowEvent = copy.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val now = SystemClock.elapsedRealtime()
+        var droppedType = 0
+        var droppedAgeMs = 0L
         var shouldPostDrain = false
 
         synchronized(stateLock) {
@@ -51,17 +57,31 @@ class EventQueue(
             }
 
             if (isWindowEvent) {
-                pendingWindow?.recycle()
+                pendingWindow?.let {
+                    droppedType = it.eventType
+                    droppedAgeMs = now - pendingWindowAt
+                    it.recycle()
+                }
                 pendingWindow = copy
+                pendingWindowAt = now
             } else {
-                pendingInteractive?.recycle()
+                pendingInteractive?.let {
+                    droppedType = it.eventType
+                    droppedAgeMs = now - pendingInteractiveAt
+                    it.recycle()
+                }
                 pendingInteractive = copy
+                pendingInteractiveAt = now
             }
 
             if (!drainPosted) {
                 drainPosted = true
                 shouldPostDrain = true
             }
+        }
+
+        if (droppedType != 0) {
+            DiagnosticLog.detailed("queue replaced stale eventType=$droppedType age=${droppedAgeMs}ms")
         }
 
         if (shouldPostDrain) {
@@ -87,6 +107,7 @@ class EventQueue(
     @Suppress("DEPRECATION")
     private fun drain() {
         while (true) {
+            var enqueuedAt = 0L
             val next = synchronized(stateLock) {
                 if (stopped) {
                     pendingWindow?.recycle()
@@ -99,8 +120,10 @@ class EventQueue(
                     val current = pendingWindow ?: pendingInteractive
                     if (pendingWindow != null) {
                         pendingWindow = null
+                        enqueuedAt = pendingWindowAt
                     } else {
                         pendingInteractive = null
+                        enqueuedAt = pendingInteractiveAt
                     }
                     if (current == null) {
                         drainPosted = false
@@ -109,12 +132,18 @@ class EventQueue(
                 }
             } ?: return
 
+            val started = SystemClock.elapsedRealtime()
+            val waitMs = if (enqueuedAt > 0L) started - enqueuedAt else 0L
+            val eventType = next.eventType
             try {
                 consumer(next)
             } catch (problem: Throwable) {
                 // لا نسمح لخطأ في معالجة حدث واحد بإسقاط خدمة قارئ الشاشة.
                 Log.e(TAG, "Event consumer failed", problem)
+                DiagnosticLog.add("Event consumer failed for type=$eventType: ${problem.javaClass.simpleName}")
             } finally {
+                val workMs = SystemClock.elapsedRealtime() - started
+                DiagnosticLog.detailed("queue processed type=$eventType wait=${waitMs}ms work=${workMs}ms")
                 next.recycle()
             }
         }

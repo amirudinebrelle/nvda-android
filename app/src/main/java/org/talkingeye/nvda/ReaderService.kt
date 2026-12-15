@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
@@ -134,7 +135,7 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun startNavigationThread() {
-        val thread = HandlerThread(NAV_THREAD_NAME)
+        val thread = HandlerThread(NAV_THREAD_NAME, Process.THREAD_PRIORITY_URGENT_DISPLAY)
         thread.start()
         navThread = thread
         navHandler = Handler(thread.looper)
@@ -165,26 +166,28 @@ class ReaderService : AccessibilityService() {
         val name = eventName(type)
         val count = (eventCounts[name] ?: 0) + 1
         eventCounts[name] = count
+        val ageMs = (SystemClock.uptimeMillis() - e.eventTime).coerceAtLeast(0L)
 
         if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            DiagnosticLog.detailed(
+                "a11yEvent type=$name pkg=${e.packageName ?: "?"} win=${e.windowId} age=${ageMs}ms",
+            )
             announceTyping(e)
             return
         }
 
-        if (type !in HANDLED_TYPES) {
-            // Every event type is counted, so a report shows what the service really receives.
-            if (count <= 3 || DiagnosticLog.isDetailedEnabled()) {
-                val pkg = e.packageName?.toString() ?: "?"
-                val msg = "other event $name pkg=$pkg win=${e.windowId} cls=${e.className ?: "?"}"
-                Log.i(TAG, msg)
-                DiagnosticLog.detailed(msg)
-            }
-            return
+        if (DiagnosticLog.isDetailedEnabled()) {
+            DiagnosticLog.detailed(
+                "a11yEvent type=$name pkg=${e.packageName ?: "?"} win=${e.windowId} cls=${e.className ?: "?"} age=${ageMs}ms",
+            )
         }
 
-        if (DiagnosticLog.isDetailedEnabled()) {
-            val pkg = e.packageName?.toString() ?: "?"
-            DiagnosticLog.detailed("event $name pkg=$pkg win=${e.windowId} cls=${e.className ?: "?"}")
+        if (type !in HANDLED_TYPES) {
+            // Every event type is counted, so a report shows what the service really receives.
+            if (count <= 3) {
+                Log.i(TAG, "other event $name pkg=${e.packageName ?: "?"}")
+            }
+            return
         }
 
         eventQueue?.offer(e)
@@ -342,9 +345,9 @@ class ReaderService : AccessibilityService() {
      */
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onGesture(gestureId: Int): Boolean {
+        DiagnosticLog.detailed("system gesture id=$gestureId")
         if (gestureId < 0) return false
         Log.i(TAG, "gesture id=" + gestureId)
-        DiagnosticLog.detailed("system gesture id=" + gestureId)
         val handled = gestures?.onSystemGesture(gestureId) ?: false
         if (!handled) {
             Log.i(TAG, "gesture id=" + gestureId + " passed to system")
@@ -358,6 +361,16 @@ class ReaderService : AccessibilityService() {
      * on older versions the gestures Android itself recognises still arrive through onGesture.
      */
     override fun onMotionEvent(event: MotionEvent) {
+        if (DiagnosticLog.isDetailedEnabled()) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> DiagnosticLog.detailed(
+                    "motion action=${MotionEvent.actionToString(event.actionMasked)} ptrs=${event.pointerCount} age=${(SystemClock.uptimeMillis() - event.eventTime).coerceAtLeast(0L)}ms",
+                )
+            }
+        }
         if (passthroughArmed) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> passthroughStarted = true
@@ -375,10 +388,12 @@ class ReaderService : AccessibilityService() {
      * named; the Android work comes back through ReaderBridge.run.
      */
     private fun runNvdaCommand(commandId: String): Boolean {
+        val started = SystemClock.elapsedRealtime()
         return try {
             val result = Python.getInstance().getModule("reader")
                 .callAttr("run_command", commandId)
                 .toString()
+            DiagnosticLog.detailed("py run_command($commandId) -> $result in ${SystemClock.elapsedRealtime() - started}ms")
             result == "ok"
         } catch (t: Throwable) {
             Log.e(TAG, "run_command failed: " + commandId, t)
@@ -395,9 +410,13 @@ class ReaderService : AccessibilityService() {
      */
     /** True when something under the focus or in the active window can scroll for [actionId]. */
     private fun canScrollNow(actionId: String): Boolean {
+        val started = SystemClock.elapsedRealtime()
         val candidates = scrollCandidatesFor(actionId)
-        val anchor = currentFocused() ?: collectItems().firstOrNull()
-        return findScrollContainerFor(anchor, candidates) != null
+        val windows = safeWindows()
+        val anchor = currentFocused(windows)
+        val found = findScrollContainerFor(anchor, candidates, windows)
+        DiagnosticLog.detailed("canScrollNow($actionId) -> ${found != null} in ${SystemClock.elapsedRealtime() - started}ms")
+        return found != null
     }
 
     private fun performGestureAction(actionId: String): Boolean {
@@ -409,11 +428,18 @@ class ReaderService : AccessibilityService() {
             DiagnosticLog.add("gesture passed to the system: nothing to scroll for " + actionId)
             return false
         }
+        val postedAt = SystemClock.elapsedRealtime()
         handler.post {
+            val startedAt = SystemClock.elapsedRealtime()
+            val queueWaitMs = startedAt - postedAt
             try {
                 runGestureAction(actionId)
             } catch (t: Throwable) {
                 Log.e(TAG, "gesture action failed: " + actionId, t)
+                DiagnosticLog.add("gesture action failed: $actionId ${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                val workMs = SystemClock.elapsedRealtime() - startedAt
+                DiagnosticLog.detailed("navAction $actionId wait=${queueWaitMs}ms work=${workMs}ms")
             }
         }
         return true
@@ -1000,18 +1026,7 @@ class ReaderService : AccessibilityService() {
 
     /** Speak a message the user asked for, even if it repeats the last one. */
     private fun say(text: String) {
-        lastSpoken = text
-        if (!voiceFeedback) return
-        try {
-            speech?.stop()
-        } catch (t: Throwable) {
-            Log.w(TAG, "stop failed", t)
-        }
-        try {
-            Python.getInstance().getModule("reader").callAttr("on_focus", text, true)
-        } catch (t: Throwable) {
-            Log.e(TAG, "on_focus failed", t)
-        }
+        utter(text, bypassRepeat = true)
     }
 
     private fun requestMove(forward: Boolean) {
@@ -1025,10 +1040,12 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun moveFocus(forward: Boolean) {
-        var items = collectItems()
+        val started = SystemClock.elapsedRealtime()
+        var windows = safeWindows()
+        var items = collectItems(windows)
         if (items.isEmpty()) return
 
-        val current = currentFocused()
+        val current = currentFocused(windows)
         var index = if (current == null) -1 else items.indexOfFirst { it == current }
         var targetIndex = when {
             index < 0 -> if (forward) 0 else items.lastIndex
@@ -1048,9 +1065,10 @@ class ReaderService : AccessibilityService() {
 
             Thread.sleep(SCROLL_SETTLE_MS)
 
-            items = collectItems()
+            windows = safeWindows()
+            items = collectItems(windows)
             if (items.isEmpty()) return
-            val after = currentFocused()
+            val after = currentFocused(windows)
             index = if (after == null) -1 else items.indexOfFirst { it == after }
             targetIndex = when {
                 index < 0 -> if (forward) 0 else items.lastIndex
@@ -1067,15 +1085,16 @@ class ReaderService : AccessibilityService() {
         } catch (t: Throwable) {
             false
         }
+        val elapsed = SystemClock.elapsedRealtime() - started
         Log.i(TAG, "move forward=" + forward + " [" + classNameOf(target) + "] -> " + label + " focus=" + moved)
-        DiagnosticLog.detailed("moveFocus forward=$forward ${targetIndex + 1}/${items.size} focus=$moved ${nodeDiag(target)}")
+        DiagnosticLog.detailed("moveFocus forward=$forward ${targetIndex + 1}/${items.size} focus=$moved total=${elapsed}ms ${nodeDiag(target)}")
         if (!moved) {
             speak(label)
         }
     }
 
-    private fun currentFocused(): AccessibilityNodeInfo? {
-        for (window in safeWindows()) {
+    private fun currentFocused(windows: List<AccessibilityWindowInfo> = safeWindows()): AccessibilityNodeInfo? {
+        for (window in windows) {
             val root = window.root ?: continue
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
             if (focused != null) return focused
@@ -1083,13 +1102,17 @@ class ReaderService : AccessibilityService() {
         return null
     }
 
-    private fun collectItems(): List<AccessibilityNodeInfo> {
+    private fun collectItems(windows: List<AccessibilityWindowInfo> = safeWindows()): List<AccessibilityNodeInfo> {
+        val started = SystemClock.elapsedRealtime()
         val items = ArrayList<AccessibilityNodeInfo>()
         val budget = intArrayOf(0)
-        for (window in safeWindows()) {
+        for (window in windows) {
             val root = window.root ?: continue
             collect(root, items, false, 0, budget)
         }
+        DiagnosticLog.detailed(
+            "collectItems windows=${windows.size} visited=${budget[0]} items=${items.size} ms=${SystemClock.elapsedRealtime() - started}",
+        )
         return items
     }
 
@@ -1148,6 +1171,7 @@ class ReaderService : AccessibilityService() {
     private fun findScrollContainerFor(
         anchor: AccessibilityNodeInfo?,
         candidates: List<Int>,
+        windows: List<AccessibilityWindowInfo> = safeWindows(),
     ): AccessibilityNodeInfo? {
         if (anchor != null) {
             var ancestor: AccessibilityNodeInfo? = anchor
@@ -1158,7 +1182,6 @@ class ReaderService : AccessibilityService() {
                 climbed++
             }
         }
-        val windows = safeWindows()
         val orderedRoots = buildList {
             windows.firstOrNull { it.isActive }?.root?.let { add(it) }
             for (window in windows) {
@@ -1346,22 +1369,35 @@ class ReaderService : AccessibilityService() {
 
     private fun speak(text: String?) {
         if (text.isNullOrBlank()) return
+        utter(text, bypassRepeat = false)
+    }
+
+    private fun utter(text: String, bypassRepeat: Boolean) {
         lastSpoken = text
         if (!voiceFeedback) return
-        if (isRepeat(text)) return
+        if (!bypassRepeat && isRepeat(text)) {
+            DiagnosticLog.detailed("speech skipped repeat len=${text.length}")
+            return
+        }
 
+        val t0 = SystemClock.elapsedRealtime()
         // A new element interrupts whatever is still being spoken: the finger must win.
         try {
             speech?.stop()
         } catch (t: Throwable) {
             Log.w(TAG, "stop failed", t)
         }
+        val tStop = SystemClock.elapsedRealtime()
 
         try {
             Python.getInstance().getModule("reader").callAttr("on_focus", text, true)
         } catch (t: Throwable) {
             Log.e(TAG, "on_focus failed", t)
         }
+        val tEnd = SystemClock.elapsedRealtime()
+        DiagnosticLog.detailed(
+            "utter bypass=$bypassRepeat len=${text.length} ttsStop=${tStop - t0}ms pyFocus=${tEnd - tStop}ms",
+        )
     }
 
     /**
@@ -1642,15 +1678,30 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun eventName(type: Int): String = when (type) {
+        AccessibilityEvent.TYPE_VIEW_CLICKED -> "clicked"
+        AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> "longClicked"
+        AccessibilityEvent.TYPE_VIEW_SELECTED -> "selected"
         AccessibilityEvent.TYPE_VIEW_FOCUSED -> "focused"
-        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> "accessibilityFocused"
-        AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> "hoverEnter"
-        AccessibilityEvent.TYPE_VIEW_HOVER_EXIT -> "hoverExit"
         AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "textChanged"
         AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "windowStateChanged"
+        AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> "notificationStateChanged"
+        AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> "hoverEnter"
+        AccessibilityEvent.TYPE_VIEW_HOVER_EXIT -> "hoverExit"
+        AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START -> "touchExploreStart"
+        AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_END -> "touchExploreEnd"
+        AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> "windowContentChanged"
+        AccessibilityEvent.TYPE_VIEW_SCROLLED -> "scrolled"
+        AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> "selectionChanged"
+        AccessibilityEvent.TYPE_ANNOUNCEMENT -> "announcement"
+        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> "accessibilityFocused"
+        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED -> "accessibilityFocusCleared"
         AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY -> "textTraversed"
+        AccessibilityEvent.TYPE_GESTURE_DETECTION_START -> "gestureStart"
+        AccessibilityEvent.TYPE_GESTURE_DETECTION_END -> "gestureEnd"
         AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> "touchStart"
         AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> "touchEnd"
+        AccessibilityEvent.TYPE_WINDOWS_CHANGED -> "windowsChanged"
+        AccessibilityEvent.TYPE_VIEW_CONTEXT_CLICKED -> "contextClicked"
         else -> type.toString()
     }
 
