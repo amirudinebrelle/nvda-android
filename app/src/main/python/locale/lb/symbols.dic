@@ -1,0 +1,611 @@
+# A part of NonVisual Desktop Access (NVDA)
+# Copyright (C) 2025 NV Access Limited, Information and press service of the Luxembourg government
+# This file may be used under the terms of the GNU General Public License, version 2 or later, as modified by the NVDA license.
+# For full terms and any additional permissions, see the NVDA license file: https://github.com/nvaccess/nvda/blob/master/copying.txt
+
+complexSymbols:
+# identifier	regexp
+# Satzenden
+. sentence ending	(?<=[^\s.])\.(?=[\"'”’)\s]|$)
+! sentence ending	(?<=[^\s!])\!(?=[\"'”’)\s]|$)
+? sentence ending	(?<=[^\s?])\?(?=[\"'”’)\s]|$)
+# Phrasenenden
+; phrase ending	(?<=[^\s;]);(?=\s|$)
+: phrase ending	(?<=[^\s:]):(?=\s|$)
+# Reihe von Punkten zur visuellen Darstellung, z. B. im Inhaltsverzeichnis
+Füllzeichen .	\.{4,}
+# Weitere
+Dezimaltrennzeichen	(?<![^\d -])\,(?=\d)
+' im Wort	(?<=[^\W_])['’]
+- im Wort	(?<=[^\W_])[-]
+Negative Ziffer	(?<!\w)[-−]{1}(?=[$£€¥.]?\d)
+Tausendertrennzeichen	(?<![^\d -])\.(?=\d{3}(\D|$))
+Datumstrennzeichen	(?<=\d\d)\.(?=\d\d)
+
+symbols:
+# identifier	replacement[[	level][	preserve]][	# display name]
+
+# Complex symbols
+. sentence ending	Punkt	all	always
+! sentence ending	Ausruffzeechen	all	always
+? sentence ending	Fragezeechen	all	always
+; phrase ending	Stréchpunkt	most	always
+: phrase ending	Doppelpunkt	most	always
+Füllzeichen .	gepunktelt Linn	all	always
+' im Wort	Apostroph	all	norep
+Negative Ziffer	Minus	none	norep
+- im Wort	Bindestréch	all	norep
+... sentence ending	dräi Punkten	all	always
+… sentence ending	dräi Punkten	all	always
+Datumstrennzeichen	Punkt	none	norep
+Dezimaltrennzeichen	Komma	none	always
+Tausendertrennzeichen	Punkt	none	always
+\t	Tabulator	char
+\0	Nullzeechen	char	# null
+\n	Zeilenëmbroch	char
+\f	Säitenëmbroch	none
+\r	Nei Zeil	char
+ 	Espace	char
+ 	ontrennbaren Espace	char
+!	Ausruffzeechen	all
+！	breet Ausruffzeechen	all
+"	Guillemet	most
+\#	Nummerenzeechen	some
+$	Dollar	all	norep
+£	Pond	all	norep
+€	Euro	all	norep
+¢	Cent	all	norep
+¥	Yen	all	norep
+₹	Rupie	some	norep
+ƒ	Guldenzeechen	all	norep
+¤	Wärungszeechen	all	norep
+%	Prozent	some
+‰	Promillzeechen	some
+&	an	some	always
+'	Apostroph	all
+(	Klammer op	most	always
+)	Klammer zou	most	always
+*	Asterisk	some
+,	Komma	all	always
+、	ideographesche Komma	all	always
+،	arabesche Komma	all	always
+-	Bindestréch	most	always
+.	Punkt	some
+．	breede Punkt	some
+/	Slash	some
+:	Doppelpunkt	most	norep
+：	breeden Doppelpunkt	most	norep
+;	Stréchpunkt	most
+؛	arabesche Stréchpunkt	most
+；	breede Stréchpunkt	most
+?	Fragezeechen	all
+؟	arabescht Fragezeechen	all
+？	breet Fragezeechen	all
+@	At-Zeechen	some
+[	eckeg Klammer op	most
+]	eckeg Klammer zou	most
+\\	Backslash	most
+^	Hittchen	most
+_	Ënnerstréch	most
+`	Accent grave	most
+{	geschwonge Klammer op	most
+}	geschwonge Klammer zou	most
+|	vertikale Stréch	most
+¦	ënnerbrachene vertikale Stréch	most
+~	Tilde	most
+¡	ëmgedréint Ausruffzeechen	some
+¿	ëmgedréint Fragezeechen	some
+·	Mëttelpunkt	most
+‚	eenzele Guillemet ënnen	most
+„	duebele Guillemet ënnen	most
+′	Primezeechen	some
+″	duebelt Primezeechen	some
+‴	dräifacht Primezeechen	some
+‐	Bindestréch	most	always
+⁗	véierfacht Primezeechen	some
+•	Opzielungspunkt	some
+…	dräi Punkten	all	always
+...	dräi Punkten	all	always
+“	duebele Guillemet op	most
+”	duebele Guillemet zou	most
+‘	eenzele Guillemet op	most
+’	eenzele Guillemet zou	most
+–	Gedankestréch	most	always
+—	laange Gedankestréch	most	always
+­	Silbentrennzeechen	most	always
+⁃	Bindestréch als Opzielungszeechen	none
+●	schwaarze Krees	most
+○	wäisse Krees	most
+¨	Treema	most
+¯	Makron	most
+´	Accent aigu	most
+¸	Cedille	most
+‎	Lénks-no-riets-Markéierung	char
+‏	Riets-no-lénks-Markéierung	char
+¶	Abschnittzeechen	most
+■	grousse schwaarze Quadrat	some
+▪	klenge schwaarze Quadrat	some
+◾	mëttelgrousse schwaarze Quadrat	some
+□	wäisse Quadrat	some
+◦	wäisse klenge Krees	some
+⇨	huele Feil no riets	some
+➔	Feil no riets	some
+➢	Feilspëtzt no riets	some
+❖	dekorative Karo	some
+♣	Kräiz am Kaartespill	some
+♦	Karo am Kaartespill	some
+◆	schwaarz Raut	some
+§	Paragrafzeechen	some
+°	Grad	some
+«	duebel gewénkelte Guillemet op	most	always
+»	duebel gewénkelte Guillemet zou	most	always
+µ	Mikrozeechen	some
+⁰	Superskript Null	some
+¹	Superskript Eent	some
+²	Superskript Zwee	some
+³	Superskript Dräi	some
+⁴	Superskript Véier	some
+⁵	Superskript Fënnef	some
+⁶	Superskript Sechs	some
+⁷	Superskript Siwen	some
+⁸	Superskript Aacht	some
+⁹	Superskript Néng	some
+⁺	Superskript Plus	some
+⁼	Superskript Gläichheetszeechen	some
+⁽	Superskript Klammer op	some
+⁾	Superskript Klammer zou	some
+ⁿ	Superskript n	some
+₀	Subskript Null	some
+₁	Subskript Eent	some
+₂	Subskript Zwee	some
+₃	Subskript Dräi	some
+₄	Subskript Véier	some
+₅	Subskript Fënnef	some
+₆	Subskript Sechs	some
+₇	Subskript Siwen	some
+₈	Subskript Aacht	some
+₉	Subskript Néng	some
+₊	Subskript Plus	some
+₋	Subskript Minus	some
+₌	Subskript Gläichheetszeechen	some
+₍	Subskript Klammer op	some
+₎	Subskript Klammer zou	some
+®	registréiert Mark	some
+™	Markenzeechen	some
+©	Copyrightzeechen	some
+℠	Déngschtleeschtungsmark	some
+←	Feil no lénks	some
+↑	Feil no uewen	some
+→	Feil no riets	some
+↓	Feil no ënnen	some
+✓	Häkchen	some
+✔	Déckt Häkchen	some
+🡺	Feil no riets	some
+†	Dolchzeechen	some
+‡	Duebeldolchzeechen	some
+‣	dräieckege Opzielungspunkt	none
+✗	Kräiz	none
+⊕	Pluszeechen am Krees	none
+⊖	Minuszeechen am Krees	none
+⇄	Feil no riets iwwer Feil no lénks	none
+⇒	Implizéiert	none
++	Plus	some
+−	Minuszeechen	some
+×	Multiplikatiounszeechen	some
+⋅	Punkt-Operateur	some
+⨯	Vektorkräiz-Operateur	none
+∕	schifen Divisiounsstréch	some
+⁄	Brochstréch	some
+÷	Gedeelt duerch	some
+∓	Minus plus	some
+±	Plus minus	some
+∖	Mengendifferenz	none
+⊍	Multimengen-Multiplikatioun	none
+𝒫	kalligrafesche grousse P	none
+𝔓	Fraktur-P	none
+℘	geschriwwene P	none
+∁	Komplement vun enger Meng	none
+∅	eidelen Ensembel	none
+⊂	Ënnerensembel vun	none
+⊄	keen Ënnerensembel vun	none
+⊃	Iwwerensembel vun	none
+⊅	keen Iwwerensembel vun	none
+⊆	Ënnerensembel oder gläich	none
+⊈	weder Ënnerensembel nach gläich	none
+⊇	Iwwerensembel oder gläich	none
+⊉	weder Iwwerensembel nach gläich	none
+⊌	Multimeng	none
+=	Gläich	some
+≃	asymptotesch gläich	none
+≄	net asymptotesch gläich	none
+≅	ongeféier gläich	none
+≆	ongeféier, awer net genee gläich	none
+≈	bal gläich	none
+≌	gläich iwwerall	none
+≍	gläichwäerteg	none
+≭	net gläichwäerteg	none
+≎	geometresch gläichwäerteg	none
+≑	geometresch gläich	none
+≚	gläichwénkleg	none
+≬	tëschent	none
+≠	net gläich	none
+≡	identesch	none
+≣	genee gläichwäerteg	none
+≢	net identesch	none
+∼	Tilde-Operateur	none
+≙	entsprécht	none
+≟	Gläichzeeche mat Fragezeechen	none
+<	méi kleng wéi	some
+>	méi grouss wéi	some
+≤	méi kleng wéi oder gläich	none
+≦	méi kleng wéi oder gläich, mat duebelem Gläichzeechen	none
+≪	vill méi kleng wéi	none
+≥	méi grouss wéi oder gläich	none
+≧	méi grouss wéi oder gläich, mat duebelem Gläichzeechen	none
+≫	vill méi grouss wéi	none
+≶	méi kleng oder méi grouss	none
+≷	méi grouss oder méi kleng	none
+≮	net méi kleng wéi	none
+≯	net méi grouss wéi	none
+⁻	Superskript Minuszeechen	some
+∘	Krees-Operateur	none
+∂	Zeeche fir partiell Differential	none
+∇	Nabla	none
+⃗	Vektorfeil	none
+△	Dräieck	none
+▭	Rechteck	none
+∟	rechte Wénkel	none
+∠	Wénkel	none
+∥	parallel zu	none
+∦	net parallel zu	none
+⊥	senkrecht zu	none
+⟂	orthogonal zu	none
+‖	duebele senkrechte Stréch	none
+̂	Hittchen iwwer engem Buschtaf	none
+∿	Sinuskurv	none
+∡	gemoossene Wénkel	none
+∢	Kugelwénkel	none
+∀	Fir all	none
+∃	et gëtt	none
+∄	et gëtt keen	none
+⇏	duerchgestrachenen duebele Feil no riets	none
+⇐	duebele Feil no lénks	none
+∈	Element vun	none
+∉	Keen Element vun	none
+∊	Element vun	none
+∋	ëmgedréiten Elementzeechen	none
+∌	enthält net als Element	none
+∍	enthält als Element	none
+∎	Enn vum Beweis	none
+∏	Produkt	none
+∐	Koprodukt	none
+∑	Zomm	none
+√	Quadratwuerzel	none
+∛	Kubikwuerzel	none
+∜	véiert Wuerzel	none
+∝	proportional zu	none
+∞	Onendlechkeetszeechen	none
+∧	logescht An-Zeechen	none
+∨	Oder	none
+¬	Negatioun	none
+∩	Zeeche fir Intersectioun	none
+∪	Zeeche fir Unioun	none
+∫	Integral	none
+∬	Duebelintegral	none
+∭	Dräifachintegral	none
+∮	Zeeche fir Konturenintegral	none
+∯	Flächenintegral	none
+∰	Volumenintegral	none
+∱	Integral mat der Auer	none
+∲	Konturenintegral mat der Auer	none
+∳	Konturenintegral géint d'Auer	none
+∴	Deemno-Zeechen	none
+∵	Well-Zeechen	none
+∶	Verhältniszeechen	none
+∷	Proportiounszeechen	none
+∹	Iwwerschoss	none
+∺	geometresch Proportioun	none
+≀	Kranzprodukt	none
+≏	Differenz tëscht	none
+≐	kënnt dem Grenzwäert méi no	none
+∙	Punkt-Operateur	none
+∣	deelt	none
+∤	deelt net	none
+≔	Gläichzeeche mat Doppelpunkt lénks	none
+≕	Gläichzeeche mat Doppelpunkt riets	none
+≺	ass eng Viraussetzung fir	none
+≻	follegt aus	none
+⊀	ass keng Viraussetzung fir	none
+⊁	follegt net aus	none
+¼	Ee Véierel	none
+½	Eng Hallschent	none
+¾	Dräi Véierel	none
+⅐	Ee Siwentel	none
+⅑	Ee Néngtel	none
+⅒	Een Zéngtel	none
+⅓	Een Drëttel	none
+⅔	Zwee Drëttel	none
+⅕	Ee Fënneftel	none
+⅖	Zwee Fënneftel	none
+⅗	Dräi Fënneftel	none
+⅘	Véier Fënneftel	none
+⅙	Ee Sechstel	none
+⅚	Fënnef Sechstel	none
+⅛	Een Aachtel	none
+⅜	Dräi Aachtel	none
+⅝	Fënnef Aachtel	none
+⅞	Siwen Aachtel	none
+𝔸	groussen A mat duebelem Stréch	none
+ℂ	grousse C mat duebelem Stréch	none
+ℑ	grousse Fraktur-I	none
+ℍ	groussen H mat duebelem Stréch	none
+ℕ	groussen N mat duebelem Stréch	none
+𝕁	grousse J mat duebelem Stréch	none
+ℚ	grousse Q mat duebelem Stréch	none
+ℝ	groussen R mat duebelem Stréch	none
+ℜ	grousse Fraktur-R	none
+ℤ	groussen Z mat duebelem Stréch	none
+ℵ	Alef	none
+ℶ	Bet	none
+⌘	Command-Tast	none
+⌥	Option-Tast	none
+
+## 6-dot cell
+### note: the character on the next line is U+2800 (braille space), not U+0020 (ASCII space)
+⠀	Braille-Leerzeechen
+⠁	Braille 1
+⠂	Braille 2
+⠃	Braille 1 2
+⠄	Braille 3
+⠅	Braille 1 3
+⠆	Braille 2 3
+⠇	Braille 1 2 3
+⠈	Braille 4
+⠉	Braille 1 4
+⠊	Braille 2 4
+⠋	Braille 1 2 4
+⠌	Braille 3 4
+⠍	Braille 1 3 4
+⠎	Braille 2 3 4
+⠏	Braille 1 2 3 4
+⠐	Braille 5
+⠑	Braille 1 5
+⠒	Braille 2 5
+⠓	Braille 1 2 5
+⠔	Braille 3 5
+⠕	Braille 1 3 5
+⠖	Braille 2 3 5
+⠗	Braille 1 2 3 5
+⠘	Braille 4 5
+⠙	Braille 1 4 5
+⠚	Braille 2 4 5
+⠛	Braille 1 2 4 5
+⠜	Braille 3 4 5
+⠝	Braille 1 3 4 5
+⠞	Braille 2 3 4 5
+⠟	Braille 1 2 3 4 5
+⠠	Braille 6
+⠡	Braille 1 6
+⠢	Braille 2 6
+⠣	Braille 1 2 6
+⠤	Braille 3 6
+⠥	Braille 1 3 6
+⠦	Braille 2 3 6
+⠧	Braille 1 2 3 6
+⠨	Braille 4 6
+⠩	Braille 1 4 6
+⠪	Braille 2 4 6
+⠫	Braille 1 2 4 6
+⠬	Braille 3 4 6
+⠭	Braille 1 3 4 6
+⠮	Braille 2 3 4 6
+⠯	Braille 1 2 3 4 6
+⠰	Braille 5 6
+⠱	Braille 1 5 6
+⠲	Braille 2 5 6
+⠳	Braille 1 2 5 6
+⠴	Braille 3 5 6
+⠵	Braille 1 3 5 6
+⠶	Braille 2 3 5 6
+⠷	Braille 1 2 3 5 6
+⠸	Braille 4 5 6
+⠹	Braille 1 4 5 6
+⠺	Braille 2 4 5 6
+⠻	Braille 1 2 4 5 6
+⠼	Braille 3 4 5 6
+⠽	Braille 1 3 4 5 6
+⠾	Braille 2 3 4 5 6
+⠿	Braille 1 2 3 4 5 6
+## 8-braille cell
+⡀	Braille 7
+⡁	Braille 1 7
+⡂	Braille 2 7
+⡃	Braille 1 2 7
+⡄	Braille 3 7
+⡅	Braille 1 3 7
+⡆	Braille 2 3 7
+⡇	Braille 1 2 3 7
+⡈	Braille 4 7
+⡉	Braille 1 4 7
+⡊	Braille 2 4 7
+⡋	Braille 1 2 4 7
+⡌	Braille 3 4 7
+⡍	Braille 1 3 4 7
+⡎	Braille 2 3 4 7
+⡏	Braille 1 2 3 4 7
+⡐	Braille 5 7
+⡑	Braille 1 5 7
+⡒	Braille 2 5 7
+⡓	Braille 1 2 5 7
+⡔	Braille 3 5 7
+⡕	Braille 1 3 5 7
+⡖	Braille 2 3 5 7
+⡗	Braille 1 2 3 5 7
+⡘	Braille 4 5 7
+⡙	Braille 1 4 5 7
+⡚	Braille 2 4 5 7
+⡛	Braille 1 2 4 5 7
+⡜	Braille 3 4 5 7
+⡝	Braille 1 3 4 5 7
+⡞	Braille 2 3 4 5 7
+⡟	Braille 1 2 3 4 5 7
+⡠	Braille 6 7
+⡡	Braille 1 6 7
+⡢	Braille 2 6 7
+⡣	Braille 1 2 6 7
+⡤	Braille 3 6 7
+⡥	Braille 1 3 6 7
+⡦	Braille 2 3 6 7
+⡧	Braille 1 2 3 6 7
+⡨	Braille 4 6 7
+⡩	Braille 1 4 6 7
+⡪	Braille 2 4 6 7
+⡫	Braille 1 2 4 6 7
+⡬	Braille 3 4 6 7
+⡭	Braille 1 3 4 6 7
+⡮	Braille 2 3 4 6 7
+⡯	Braille 1 2 3 4 6 7
+⡰	Braille 5 6 7
+⡱	Braille 1 5 6 7
+⡲	Braille 2 5 6 7
+⡳	Braille 1 2 5 6 7
+⡴	Braille 3 5 6 7
+⡵	Braille 1 3 5 6 7
+⡶	Braille 2 3 5 6 7
+⡷	Braille 1 2 3 5 6 7
+⡸	Braille 4 5 6 7
+⡹	Braille 1 4 5 6 7
+⡺	Braille 2 4 5 6 7
+⡻	Braille 1 2 4 5 6 7
+⡼	Braille 3 4 5 6 7
+⡽	Braille 1 3 4 5 6 7
+⡾	Braille 2 3 4 5 6 7
+⡿	Braille 1 2 3 4 5 6 7
+⢀	Braille 8
+⢁	Braille 1 8
+⢂	Braille 2 8
+⢃	Braille 1 2 8
+⢄	Braille 3 8
+⢅	Braille 1 3 8
+⢆	Braille 2 3 8
+⢇	Braille 1 2 3 8
+⢈	Braille 4 8
+⢉	Braille 1 4 8
+⢊	Braille 2 4 8
+⢋	Braille 1 2 4 8
+⢌	Braille 3 4 8
+⢍	Braille 1 3 4 8
+⢎	Braille 2 3 4 8
+⢏	Braille 1 2 3 4 8
+⢐	Braille 5 8
+⢑	Braille 1 5 8
+⢒	Braille 2 5 8
+⢓	Braille 1 2 5 8
+⢔	Braille 3 5 8
+⢕	Braille 1 3 5 8
+⢖	Braille 2 3 5 8
+⢗	Braille 1 2 3 5 8
+⢘	Braille 4 5 8
+⢙	Braille 1 4 5 8
+⢚	Braille 2 4 5 8
+⢛	Braille 1 2 4 5 8
+⢜	Braille 3 4 5 8
+⢝	Braille 1 3 4 5 8
+⢞	Braille 2 3 4 5 8
+⢟	Braille 1 2 3 4 5 8
+⢠	Braille 6 8
+⢡	Braille 1 6 8
+⢢	Braille 2 6 8
+⢣	Braille 1 2 6 8
+⢤	Braille 3 6 8
+⢥	Braille 1 3 6 8
+⢦	Braille 2 3 6 8
+⢧	Braille 1 2 3 6 8
+⢨	Braille 4 6 8
+⢩	Braille 1 4 6 8
+⢪	Braille 2 4 6 8
+⢫	Braille 1 2 4 6 8
+⢬	Braille 3 4 6 8
+⢭	Braille 1 3 4 6 8
+⢮	Braille 2 3 4 6 8
+⢯	Braille 1 2 3 4 6 8
+⢰	Braille 5 6 8
+⢱	Braille 1 5 6 8
+⢲	Braille 2 5 6 8
+⢳	Braille 1 2 5 6 8
+⢴	Braille 3 5 6 8
+⢵	Braille 1 3 5 6 8
+⢶	Braille 2 3 5 6 8
+⢷	Braille 1 2 3 5 6 8
+⢸	Braille 4 5 6 8
+⢹	Braille 1 4 5 6 8
+⢺	Braille 2 4 5 6 8
+⢻	Braille 1 2 4 5 6 8
+⢼	Braille 3 4 5 6 8
+⢽	Braille 1 3 4 5 6 8
+⢾	Braille 2 3 4 5 6 8
+⢿	Braille 1 2 3 4 5 6 8
+⣀	Braille 7 8
+⣁	Braille 1 7 8
+⣂	Braille 2 7 8
+⣃	Braille 1 2 7 8
+⣄	Braille 3 7 8
+⣅	Braille 1 3 7 8
+⣆	Braille 2 3 7 8
+⣇	Braille 1 2 3 7 8
+⣈	Braille 4 7 8
+⣉	Braille 1 4 7 8
+⣊	Braille 2 4 7 8
+⣋	Braille 1 2 4 7 8
+⣌	Braille 3 4 7 8
+⣍	Braille 1 3 4 7 8
+⣎	Braille 2 3 4 7 8
+⣏	Braille 1 2 3 4 7 8
+⣐	Braille 5 7 8
+⣑	Braille 1 5 7 8
+⣒	Braille 2 5 7 8
+⣓	Braille 1 2 5 7 8
+⣔	Braille 3 5 7 8
+⣕	Braille 1 3 5 7 8
+⣖	Braille 2 3 5 7 8
+⣗	Braille 1 2 3 5 7 8
+⣘	Braille 4 5 7 8
+⣙	Braille 1 4 5 7 8
+⣚	Braille 2 4 5 7 8
+⣛	Braille 1 2 4 5 7 8
+⣜	Braille 3 4 5 7 8
+⣝	Braille 1 3 4 5 7 8
+⣞	Braille 2 3 4 5 7 8
+⣟	Braille 1 2 3 4 5 7 8
+⣠	Braille 6 7 8
+⣡	Braille 1 6 7 8
+⣢	Braille 2 6 7 8
+⣣	Braille 1 2 6 7 8
+⣤	Braille 3 6 7 8
+⣥	Braille 1 3 6 7 8
+⣦	Braille 2 3 6 7 8
+⣧	Braille 1 2 3 6 7 8
+⣨	Braille 4 6 7 8
+⣩	Braille 1 4 6 7 8
+⣪	Braille 2 4 6 7 8
+⣫	Braille 1 2 4 6 7 8
+⣬	Braille 3 4 6 7 8
+⣭	Braille 1 3 4 6 7 8
+⣮	Braille 2 3 4 6 7 8
+⣯	Braille 1 2 3 4 6 7 8
+⣰	Braille 5 6 7 8
+⣱	Braille 1 5 6 7 8
+⣲	Braille 2 5 6 7 8
+⣳	Braille 1 2 5 6 7 8
+⣴	Braille 3 5 6 7 8
+⣵	Braille 1 3 5 6 7 8
+⣶	Braille 2 3 5 6 7 8
+⣷	Braille 1 2 3 5 6 7 8
+⣸	Braille 4 5 6 7 8
+⣹	Braille 1 4 5 6 7 8
+⣺	Braille 2 4 5 6 7 8
+⣻	Braille 1 2 4 5 6 7 8
+⣼	Braille 3 4 5 6 7 8
+⣽	Braille 1 3 4 5 6 7 8
+⣾	Braille 2 3 4 5 6 7 8
+⣿	Braille 1 2 3 4 5 6 7 8

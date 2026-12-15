@@ -1,0 +1,192 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the nvda-android package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: nvda-android\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-15 21:12+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: reader.py:392
+msgid "NVDA log active: nvda"
+msgstr ""
+
+#: reader.py:393
+msgid "Language: "
+msgstr ""
+
+#: reader.py:397
+msgid "none"
+msgstr ""
+
+#: reader.py:398
+msgid "Synth: "
+msgstr ""
+
+#: reader.py:399
+msgid "Speech: "
+msgstr ""
+
+#: reader.py:399
+msgid "Speech"
+msgstr ""
+
+#: reader.py:403
+msgid "Failed: "
+msgstr ""
+
+#: reader.py:1109
+msgid "Invalid reading list"
+msgstr ""
+
+#: reader.py:1114
+msgid "Nothing to read"
+msgstr ""
+
+#: reader.py:1118
+msgid "Screen reader has not booted yet"
+msgstr ""
+
+#: nvda_menu.py:126
+msgid "About NVDA"
+msgstr ""
+
+#: nvda_menu.py:127
+msgid "NVDA version: "
+msgstr ""
+
+#: nvda_menu.py:128
+msgid "Python: "
+msgstr ""
+
+#: nvda_commands.py:187
+msgid "Object review"
+msgstr ""
+
+#: nvda_commands.py:188
+msgid "Document review"
+msgstr ""
+
+#: nvda_commands.py:189
+msgid "Screen review"
+msgstr ""
+
+#: nvda_settings_layout.py:287
+msgid "Invalid settings snapshot"
+msgstr ""
+
+#: nvda_settings_layout.py:297
+msgid "Some settings could not be restored: "
+msgstr ""
+
+#: review_cursor.py:43
+msgid "Invalid review content"
+msgstr ""
+
+#: review_cursor.py:74
+msgid "Unknown review mode: "
+msgstr ""
+
+#: review_cursor.py:197
+msgid "Unknown review unit: "
+msgstr ""
+
+#: review_cursor.py:199 review_cursor.py:279
+msgid "No text to review"
+msgstr ""
+
+#: addon_manager.py:97
+#, python-format
+msgid "Requires newer NVDA version (%s or later)"
+msgstr ""
+
+#: addon_manager.py:102
+#, python-format
+msgid "Last tested on NVDA %s; this build requires %s or later"
+msgstr ""
+
+#: addon_manager.py:108 addon_manager.py:122
+msgid "Incompatible"
+msgstr ""
+
+#: addon_manager.py:171
+msgid "unknown error"
+msgstr ""
+
+#: addon_manager.py:172
+msgid ", failed to load plugin: "
+msgstr ""
+
+#: addon_manager.py:190 addon_store.py:388
+msgid "File not found"
+msgstr ""
+
+#: addon_manager.py:199 addon_store.py:396
+msgid ""
+"This file does not contain manifest.ini and is not an NVDA add-on package"
+msgstr ""
+
+#: addon_manager.py:205
+msgid "This is not an NVDA add-on file"
+msgstr ""
+
+#: addon_manager.py:212
+msgid "Add-on installation failed, see diagnostic report"
+msgstr ""
+
+#: addon_manager.py:217
+msgid "Invalid add-on: "
+msgstr ""
+
+#: addon_manager.py:235
+msgid ""
+"Add-on installation did not complete; old version was not replaced. See "
+"diagnostic report"
+msgstr ""
+
+#: addon_manager.py:252
+msgid "Invalid add-on manifest: "
+msgstr ""
+
+#: addon_manager.py:255 addon_store.py:371
+msgid "Installation failed, see diagnostic report"
+msgstr ""
+
+#: addon_manager.py:271 addon_manager.py:293
+msgid "Add-on not found"
+msgstr ""
+
+#: addon_manager.py:286
+msgid "Could not change add-on state, see diagnostic report"
+msgstr ""
+
+#: addon_manager.py:304
+msgid "Could not remove add-on, see diagnostic report"
+msgstr ""
+
+#: addon_manager.py:358
+msgid "The add-on works immediately without restarting the screen reader."
+msgstr ""
+
+#: addon_store.py:358
+msgid "No file to install"
+msgstr ""
+
+#: addon_store.py:365
+msgid ""
+"Downloaded file did not match the catalog checksum and was not installed"
+msgstr ""
+
+#: addon_store.py:431
+msgid "Could not read add-on manifest"
+msgstr ""

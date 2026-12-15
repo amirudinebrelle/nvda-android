@@ -1,0 +1,41 @@
+# A part of NonVisual Desktop Access (NVDA)
+# Copyright (C) 2025 NV Access Limited, Information and press service of the Luxembourg government
+# This file may be used under the terms of the GNU General Public License, version 2 or later, as modified by the NVDA license.
+# For full terms and any additional permissions, see the NVDA license file: https://github.com/nvaccess/nvda/blob/master/copying.txt
+
+a	Aachen
+ä	Ëmlaut Aachen
+ã	Tilde Aachen
+b	Berlin
+c	Chemnitz
+ç	Cedille Chemnitz
+d	Düsseldorf
+e	Essen
+ë	Treema Essen
+é	Accent aigu Essen
+è	Accent grave Essen
+f	Frankfurt
+g	Goslar
+h	Hamburg
+i	Ingelheim
+j	Jena
+k	Köln
+l	Leipzig
+m	München
+n	Nürnberg
+ñ	Tilde Nürnberg
+o	Offenbach
+ö	Ëmlaut Offenbach
+õ	Tilde Offenbach
+p	Potsdam
+q	Quickborn
+r	Rostock
+s	Salzwedel
+t	Tübingen
+u	Unna
+ü	Ëmlaut Unna
+v	Völklingen
+w	Wuppertal
+x	Xanten
+y	Ypsilon
+z	Zwickau

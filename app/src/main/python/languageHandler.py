@@ -160,6 +160,20 @@ def getLanguageDescription(language: str) -> str | None:
 			res = winBindings.kernel32.GetLocaleInfo(LCID, LOCALE.SLANGUAGE, buf, 1024)
 		desc = str(buf.value)
 	if not desc:
+		# Android has no Win32 NLS database; ask Java's Locale API before falling back.
+		try:
+			from java import jclass
+
+			java_locale = jclass("java.util.Locale")
+			target_loc = java_locale.forLanguageTag(language.replace("_", "-"))
+			ui_lang = (_language or "en").replace("_", "-")
+			ui_loc = java_locale.forLanguageTag(ui_lang)
+			display = str(target_loc.getDisplayName(ui_loc) or "").strip()
+			if display and display.lower() != language.lower():
+				desc = display
+		except Exception:
+			pass
+	if not desc:
 		# Some hard-coded descriptions where we know the language fails on various configurations.
 		# Imported lazily since langs description are translatable
 		# and `languageHandler` is responsible for setting the translation.
@@ -303,6 +317,22 @@ def getWindowsLanguage():
 	"""
 	windowsLCID = winBindings.kernel32.GetUserDefaultUILanguage()
 	localeName = windowsLCIDToLocaleName(windowsLCID)
+	if not localeName:
+		try:
+			from java import jclass
+
+			default_loc = jclass("java.util.Locale").getDefault()
+			tag = str(default_loc.toLanguageTag() or "")
+			if tag:
+				localeName = normalizeLanguage(tag)
+				if localeName and "_" in localeName:
+					available = set(listNVDALocales())
+					if localeName not in available:
+						base = localeName.split("_")[0]
+						if base in available:
+							localeName = base
+		except Exception:
+			localeName = None
 	if localeName:
 		localeName = normalizeLanguage(localeName)
 	else:
@@ -316,7 +346,9 @@ def _createGettextTranslation(
 	if localeName in LANGS_WITHOUT_TRANSLATIONS:
 		return gettext.translation("nvda", fallback=True), localeName
 	try:
-		trans = gettext.translation("nvda", localedir="locale", languages=[localeName])
+		app_dir = getattr(globalVars, "appDir", "") or ""
+		localedir = os.path.join(app_dir, "locale") if app_dir else "locale"
+		trans = gettext.translation("nvda", localedir=localedir, languages=[localeName])
 		return trans, localeName
 	except OSError:
 		log.debugWarning(f"couldn't set the translation service locale to {localeName}")
