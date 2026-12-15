@@ -12,9 +12,15 @@
     <string name="reader_role_radio">زر اختيار</string>
     <string name="reader_role_switch">مفتاح تبديل</string>
     <string name="reader_role_edit">حقل نص</string>
+    <string name="reader_role_slider">شريط تمرير</string>
+    <string name="reader_role_tab">علامة تبويب</string>
+    <string name="reader_role_heading">عنوان</string>
+    <string name="reader_role_dropdown">قائمة منسدلة</string>
+    <string name="reader_role_image">صورة</string>
 
     <string name="reader_state_checked">محدد</string>
     <string name="reader_state_unchecked">غير محدد</string>
+    <string name="reader_state_selected">مُختار</string>
     <string name="reader_state_disabled">غير متاح</string>
 
     <string name="reader_password">كلمة المرور</string>
@@ -155,4 +161,20 @@
     <string name="settings_install_unreadable">تعذّرت قراءة بيانات الإضافة</string>
     <string name="reader_clipboard_empty">الحافظة فارغة</string>
     <string name="reader_no_selection">لا يوجد نص محدَّد</string>
+    <string name="reader_passthrough_ready">تمرير الإيماءة التالية للنظام</string>
+    <string name="reader_no_heading">لا يوجد عنوان</string>
+    <string name="reader_no_control">لا يوجد عنصر تحكم</string>
+
+    <!-- حلقة أوامر القراءة والتفصيل على غرار TalkBack -->
+    <string name="ring_mode_default">التنقل الافتراضي</string>
+    <string name="ring_mode_adjust">عناصر التحكّم وشريط التمرير</string>
+    <string name="ring_unit_characters">الأحرف</string>
+    <string name="ring_unit_words">الكلمات</string>
+    <string name="ring_unit_lines">الأسطر</string>
+    <string name="ring_unit_sentences">الجُمل</string>
+    <string name="ring_unit_paragraphs">الفقرات</string>
+    <string name="ring_unit_headings">العناوين</string>
+    <string name="ring_unit_controls">عناصر التحكم</string>
+    <string name="ring_unit_containers">الحاويات</string>
+    <string name="ring_unit_windows">النوافذ</string>
 </resources>

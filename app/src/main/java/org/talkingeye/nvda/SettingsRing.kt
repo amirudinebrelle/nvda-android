@@ -1,47 +1,99 @@
 package org.talkingeye.nvda
 
 import android.content.Context
+import android.util.Log
 import com.chaquo.python.Python
 import org.json.JSONObject
 
+internal interface ReadingCallbacks {
+    fun canAdjustFocus(): Boolean
+    fun adjustFocus(increase: Boolean)
+    fun moveObject(forward: Boolean)
+    fun moveGranularity(unit: String, forward: Boolean)
+    fun moveHeading(forward: Boolean)
+    fun moveControl(forward: Boolean)
+    fun moveContainer(forward: Boolean)
+    fun cycleWindow(forward: Boolean)
+}
+
 /**
- * The settings ring: change a speech setting with a gesture, without opening the screen.
+ * TalkBack-style Reading Control Ring unified with NVDA's speech settings.
  *
- * The same idea as TalkBack's and NVDA's ring - one gesture picks the setting, another changes it,
- * and every step is spoken. The values themselves are read from and written to NVDA's config
- * through the same Python entry points the settings screen uses, so the two cannot disagree.
+ * One gesture (e.g. three-finger swipe left/right) cycles between object navigation,
+ * contextual SeekBar adjustment, text granularities (characters, words, lines, sentences,
+ * paragraphs), structural navigation (headings, controls, containers, windows), and NVDA
+ * speech settings (rate, pitch, volume, etc.). Swipe up/down acts on the selected mode.
  */
-internal class SettingsRing(private val context: Context, private val speak: (String) -> Unit) {
+internal class SettingsRing(
+    private val context: Context,
+    private val speak: (String) -> Unit,
+    private val reading: ReadingCallbacks,
+) {
 
-    private var index = -1
+    private var currentId: String = MODE_DEFAULT
 
-    private val settings = listOf(
-        "rate",
-        "pitch",
-        "volume",
-        "inflection",
-        "variant",
-        "symbolLevel",
-        "spelling",
-        "rateBoost",
-        "autoLanguage",
-        "autoDialect",
-        "speechMode",
-    )
+    private fun visibleSettings(): List<String> {
+        val list = ArrayList<String>(ALL_SETTINGS.size)
+        for (item in ALL_SETTINGS) {
+            if (item == MODE_ADJUST && !reading.canAdjustFocus()) continue
+            list.add(item)
+        }
+        return list
+    }
 
     fun next() = move(1)
 
     fun previous() = move(-1)
 
+    /**
+     * Act on the currently selected ring item.
+     * [forward] is true for SELECTED_SETTING_NEXT_ACTION (swipe down) and false for
+     * SELECTED_SETTING_PREVIOUS_ACTION (swipe up).
+     */
     fun change(forward: Boolean) {
-        if (index < 0) index = 0
-        val name = settings[index]
+        val active = resolveCurrentId()
+        when (active) {
+            MODE_DEFAULT -> {
+                if (reading.canAdjustFocus()) {
+                    reading.adjustFocus(increase = !forward)
+                } else {
+                    reading.moveObject(forward)
+                }
+            }
+            MODE_ADJUST -> {
+                if (reading.canAdjustFocus()) {
+                    reading.adjustFocus(increase = !forward)
+                } else {
+                    currentId = MODE_DEFAULT
+                    reading.moveObject(forward)
+                }
+            }
+            "characters", "words", "lines", "sentences", "paragraphs" ->
+                reading.moveGranularity(active, forward)
+            "headings" -> reading.moveHeading(forward)
+            "controls" -> reading.moveControl(forward)
+            "containers" -> reading.moveContainer(forward)
+            "windows" -> reading.cycleWindow(forward)
+            else -> changeSpeechSetting(active, forward)
+        }
+    }
+
+    private fun resolveCurrentId(): String {
+        if (currentId == MODE_ADJUST && !reading.canAdjustFocus()) {
+            currentId = MODE_DEFAULT
+        }
+        return currentId
+    }
+
+    private fun changeSpeechSetting(name: String, forward: Boolean) {
         val values = read()
+        val increase = !forward
         when (name) {
             "rate", "pitch", "volume", "inflection" -> {
                 val current = values.optInt(name, 50)
-                val next = (current + if (forward) STEP else -STEP).coerceIn(0, 100)
+                val next = (current + if (increase) STEP else -STEP).coerceIn(0, 100)
                 write(name, next)
+                Log.i("TalkingEye", "ring speech " + name + "=" + next)
                 speak(label(name) + ": " + next)
             }
             "variant" -> cycleVariant(values, forward)
@@ -53,40 +105,50 @@ internal class SettingsRing(private val context: Context, private val speak: (St
                 } catch (problem: Throwable) {
                     problem.toString()
                 }
+                Log.i("TalkingEye", "ring speech speechMode=" + result)
                 speak(label("speechMode") + ": " + speechModeLabel(read(), result))
             }
             "symbolLevel" -> {
                 val current = values.optInt("symbolLevel", 0)
-                val next = (current + if (forward) 1 else -1).coerceIn(0, 3)
+                val next = (current + if (increase) 1 else -1).coerceIn(0, 3)
                 write(name, next)
+                Log.i("TalkingEye", "ring speech symbolLevel=" + next)
                 speak(label(name) + ": " + symbolLevelLabel(next))
             }
             else -> {
                 val current = values.optBoolean(name, false)
                 write(name, !current)
+                Log.i("TalkingEye", "ring speech " + name + "=" + !current)
                 speak(label(name) + ": " + if (!current) ON else OFF)
             }
         }
     }
 
     private fun move(direction: Int) {
-        if (settings.isEmpty()) return
-        index = if (index < 0) {
-            if (direction > 0) 0 else settings.lastIndex
+        val list = visibleSettings()
+        if (list.isEmpty()) return
+        val currentIndex = list.indexOf(currentId)
+        val nextIndex = if (currentIndex < 0) {
+            if (direction > 0) 0 else list.lastIndex
         } else {
-            (index + direction + settings.size) % settings.size
+            (currentIndex + direction + list.size) % list.size
         }
-        val name = settings[index]
+        currentId = list[nextIndex]
+        Log.i("TalkingEye", "ring select -> " + currentId)
+        if (currentId in NAVIGATION_MODES) {
+            speak(label(currentId))
+            return
+        }
         val values = read()
-        val shown = when (name) {
+        val shown = when (currentId) {
             "variant" -> variantName(values, values.optString("variant", ""))
             "speechMode" -> speechModeLabel(values, values.optString("speechMode", ""))
             "symbolLevel" -> symbolLevelLabel(values.optInt("symbolLevel", 0))
             "spelling", "rateBoost", "autoLanguage", "autoDialect" ->
-                if (values.optBoolean(name, false)) ON else OFF
-            else -> values.optInt(name, 50).toString()
+                if (values.optBoolean(currentId, false)) ON else OFF
+            else -> values.optInt(currentId, 50).toString()
         }
-        speak(label(name) + ": " + shown)
+        speak(label(currentId) + ": " + shown)
     }
 
     private fun cycleVariant(values: JSONObject, forward: Boolean) {
@@ -138,6 +200,17 @@ internal class SettingsRing(private val context: Context, private val speak: (St
 
     private fun label(name: String): String = context.getString(
         when (name) {
+            MODE_DEFAULT -> R.string.ring_mode_default
+            MODE_ADJUST -> R.string.ring_mode_adjust
+            "characters" -> R.string.ring_unit_characters
+            "words" -> R.string.ring_unit_words
+            "lines" -> R.string.ring_unit_lines
+            "sentences" -> R.string.ring_unit_sentences
+            "paragraphs" -> R.string.ring_unit_paragraphs
+            "headings" -> R.string.ring_unit_headings
+            "controls" -> R.string.ring_unit_controls
+            "containers" -> R.string.ring_unit_containers
+            "windows" -> R.string.ring_unit_windows
             "rate" -> R.string.settings_rate
             "pitch" -> R.string.settings_pitch
             "volume" -> R.string.settings_volume
@@ -165,5 +238,46 @@ internal class SettingsRing(private val context: Context, private val speak: (St
         private const val STEP = 5
         private const val ON = "مُفعَّلة"
         private const val OFF = "متوقفة"
+        private const val MODE_DEFAULT = "default"
+        private const val MODE_ADJUST = "adjust"
+
+        private val NAVIGATION_MODES = setOf(
+            MODE_DEFAULT,
+            MODE_ADJUST,
+            "characters",
+            "words",
+            "lines",
+            "sentences",
+            "paragraphs",
+            "headings",
+            "controls",
+            "containers",
+            "windows",
+        )
+
+        private val ALL_SETTINGS = listOf(
+            MODE_DEFAULT,
+            MODE_ADJUST,
+            "characters",
+            "words",
+            "lines",
+            "sentences",
+            "paragraphs",
+            "headings",
+            "controls",
+            "containers",
+            "windows",
+            "rate",
+            "pitch",
+            "volume",
+            "inflection",
+            "variant",
+            "symbolLevel",
+            "spelling",
+            "rateBoost",
+            "autoLanguage",
+            "autoDialect",
+            "speechMode",
+        )
     }
 }

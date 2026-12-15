@@ -5,7 +5,7 @@ so a reader can look around without losing their place. This port has no NVDA Te
 Android nodes, so the cursor runs over the text the accessibility service hands in: an ordered
 list of pieces, one per node, which is the same content say all reads.
 
-What is NVDA's here: the units (character, word, line), the three review modes, and the rule that
+What is NVDA's here: the units (character, word, line, sentence, paragraph), the three review modes, and the rule that
 moving the review cursor never moves focus. What is this port's: the content is a flat list rather
 than a document model, so document review and screen review currently review the same text, and
 the difference between them is recorded rather than pretended.
@@ -19,7 +19,7 @@ import _diag
 MODES = ("object", "document", "screen")
 """NVDA's review modes, in its own order."""
 
-UNITS = ("character", "word", "line")
+UNITS = ("character", "word", "line", "sentence", "paragraph")
 
 _mode = "object"
 _pieces = []
@@ -116,6 +116,78 @@ def _word_bounds(text, offset):
 	return start, end
 
 
+def _sentence_spans(text):
+	if not text:
+		return []
+	spans = []
+	start = 0
+	length = len(text)
+	i = 0
+	while i < length:
+		ch = text[i]
+		if ch in ".!?؟؛\n":
+			end = i + 1
+			while end < length and text[end] in "\"')]}»”’":
+				end += 1
+			segment = text[start:end].strip()
+			if segment:
+				spans.append((start, end))
+			i = end
+			while i < length and text[i].isspace():
+				i += 1
+			start = i
+			continue
+		i += 1
+	if start < length and text[start:].strip():
+		spans.append((start, length))
+	return spans or [(0, length)]
+
+
+def _paragraph_spans(text):
+	if not text:
+		return []
+	spans = []
+	start = 0
+	length = len(text)
+	for i, ch in enumerate(text):
+		if ch == "\n":
+			if text[start:i].strip():
+				spans.append((start, i))
+			start = i + 1
+	if start < length and text[start:].strip():
+		spans.append((start, length))
+	return spans or [(0, length)]
+
+
+def _spans_for_unit(text, unit):
+	if unit == "sentence":
+		return _sentence_spans(text)
+	if unit == "paragraph":
+		return _paragraph_spans(text)
+	return [(0, len(text))]
+
+
+def _span_index_at(spans, offset):
+	for idx, (start, end) in enumerate(spans):
+		if start <= offset < end:
+			return idx
+	for idx, (start, _) in enumerate(spans):
+		if offset < start:
+			return idx
+	return max(len(spans) - 1, 0)
+
+
+def set_piece(index):
+	"""Sync the review cursor to a specific screen piece without resetting on unchanged steps."""
+	global _piece, _offset
+	if not _pieces:
+		_piece = 0
+		_offset = 0
+		return
+	_piece = min(max(int(index), 0), len(_pieces) - 1)
+	_offset = 0
+
+
 def move(unit, forward=True):
 	"""Move the review cursor one unit and return what is now under it."""
 	global _piece, _offset, _last_report
@@ -167,6 +239,23 @@ def move(unit, forward=True):
 					pos -= 1
 				start, _ = _word_bounds(prev_text, pos)
 				_offset = start
+	elif unit in ("sentence", "paragraph"):
+		spans = _spans_for_unit(text, unit)
+		idx = _span_index_at(spans, _offset)
+		if forward:
+			if idx + 1 < len(spans):
+				_offset = spans[idx + 1][0]
+			elif _piece + 1 < len(_pieces):
+				_piece += 1
+				next_spans = _spans_for_unit(_current_piece(), unit)
+				_offset = next_spans[0][0] if next_spans else 0
+		else:
+			if idx > 0:
+				_offset = spans[idx - 1][0]
+			elif _piece > 0:
+				_piece -= 1
+				prev_spans = _spans_for_unit(_current_piece(), unit)
+				_offset = prev_spans[-1][0] if prev_spans else 0
 	else:
 		if forward:
 			if _piece + 1 < len(_pieces):
@@ -195,6 +284,11 @@ def report(unit="character"):
 		shown = text[start:end]
 	elif unit == "line":
 		shown = text
+	elif unit in ("sentence", "paragraph"):
+		spans = _spans_for_unit(text, unit)
+		idx = _span_index_at(spans, _offset)
+		start, end = spans[idx]
+		shown = text[start:end].strip() or text
 	elif unit == "character":
 		shown = text[_offset] if text else ""
 	else:

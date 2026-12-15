@@ -1,18 +1,21 @@
 package org.talkingeye.nvda
 
 import android.accessibilityservice.AccessibilityService
-import android.graphics.Rect
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.os.Build
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.SystemClock
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Rect
+import android.graphics.Region
 import android.media.AudioManager
 import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
@@ -58,6 +61,26 @@ class ReaderService : AccessibilityService() {
     @Volatile
     private var lastAt = 0L
 
+    @Volatile
+    private var lastHoveredNode: AccessibilityNodeInfo? = null
+
+    @Volatile
+    private var lastHoveredAt = 0L
+
+    @Volatile
+    private var lastGranularityStepAt = 0L
+
+    @Volatile
+    private var lastCursorFocusNode: AccessibilityNodeInfo? = null
+
+    @Volatile
+    private var passthroughArmed = false
+
+    @Volatile
+    private var passthroughStarted = false
+
+    private val passthroughTimeoutRunnable = Runnable { clearPassthrough() }
+
     private val eventCounts = HashMap<String, Int>()
 
     override fun onServiceConnected() {
@@ -81,7 +104,21 @@ class ReaderService : AccessibilityService() {
         requestInteractiveWindows()
         logEnabledServices()
 
-        ring = SettingsRing(this) { text -> say(text) }
+        ring = SettingsRing(
+            context = this,
+            speak = { text -> say(text) },
+            reading = object : ReadingCallbacks {
+                override fun canAdjustFocus(): Boolean = this@ReaderService.canAdjustFocus()
+                override fun adjustFocus(increase: Boolean) = this@ReaderService.adjustFocus(increase)
+                override fun moveObject(forward: Boolean) = this@ReaderService.moveFocus(forward)
+                override fun moveGranularity(unit: String, forward: Boolean) =
+                    this@ReaderService.moveGranularity(unit, forward)
+                override fun moveHeading(forward: Boolean) = this@ReaderService.moveHeading(forward)
+                override fun moveControl(forward: Boolean) = this@ReaderService.moveControl(forward)
+                override fun moveContainer(forward: Boolean) = this@ReaderService.moveContainer(forward)
+                override fun cycleWindow(forward: Boolean) = this@ReaderService.cycleWindow(forward)
+            },
+        )
         ReaderBridge.attach(this)
         gestures = GestureEngine(this) { commandId -> runNvdaCommand(commandId) }
 
@@ -148,16 +185,24 @@ class ReaderService : AccessibilityService() {
     private fun handleEvent(event: AccessibilityEvent) {
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> onHover(event)
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> onViewFocused(event)
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> onFocusLanded(event)
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindow(event)
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> onSelectionChanged(event)
+            AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY -> onTextTraversed(event)
+            AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
+                if (passthroughArmed) passthroughStarted = true
+            }
+            AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> {
+                if (passthroughArmed && passthroughStarted) clearPassthrough()
+            }
         }
     }
 
     /**
      * A finger landed on something. Find the element that can actually be focused, put focus on
-     * it and stay quiet: the focus event speaks. If the element is focused already, or focus was
-     * refused, speak here, once.
+     * it and stay quiet: the focus event speaks. If the element is focused already, suppress
+     * rapid chatter while sliding within the same node, or speak when re-touched deliberately.
      */
     private fun onHover(event: AccessibilityEvent) {
         val source = sourceOf(event) ?: return
@@ -175,12 +220,22 @@ class ReaderService : AccessibilityService() {
         }
 
         val label = describeNode(target)
+        val now = SystemClock.uptimeMillis()
 
         if (target.isAccessibilityFocused) {
+            val sameNode = target == lastHoveredNode
+            if (sameNode && now - lastHoveredAt < HOVER_REANNOUNCE_MS) {
+                return
+            }
+            lastHoveredNode = target
+            lastHoveredAt = now
             Log.i(TAG, "event hoverEnter [" + classNameOf(target) + "] -> " + label + " (already focused)")
             speak(label)
             return
         }
+
+        lastHoveredNode = target
+        lastHoveredAt = now
 
         val focused = try {
             target.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
@@ -193,6 +248,41 @@ class ReaderService : AccessibilityService() {
 
         if (!focused) {
             speak(label)
+        }
+    }
+
+    /** Input/keyboard focus changed (Tab, D-pad, directional navigation). */
+    private fun onViewFocused(event: AccessibilityEvent) {
+        val source = sourceOf(event) ?: return
+        if (isStatusBarItem(source)) return
+        val target = findFocusTarget(source) ?: return
+        if (target.isAccessibilityFocused) return
+        val label = describeNode(target)
+        if (label.isBlank()) return
+        val moved = try {
+            target.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        } catch (t: Throwable) {
+            false
+        }
+        Log.i(TAG, "event focused [" + classNameOf(target) + "] -> " + label + " focus=" + moved)
+        if (!moved) {
+            speak(label)
+        }
+    }
+
+    private fun onTextTraversed(event: AccessibilityEvent) {
+        val text = event.text.firstOrNull()?.toString()
+            ?: sourceOf(event)?.let { nodeText(it) }
+            ?: return
+        val from = event.fromIndex.coerceIn(0, text.length)
+        val to = event.toIndex.coerceIn(0, text.length)
+        val start = minOf(from, to)
+        val end = maxOf(from, to)
+        val segment = if (end > start) text.substring(start, end) else text
+        if (segment.isNotBlank()) {
+            lastGranularityStepAt = System.currentTimeMillis()
+            Log.i(TAG, "granularity native [" + event.movementGranularity + "] -> " + limit(segment))
+            say(limit(segment))
         }
     }
 
@@ -232,10 +322,11 @@ class ReaderService : AccessibilityService() {
      */
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onGesture(gestureId: Int): Boolean {
+        if (gestureId < 0) return false
         Log.i(TAG, "gesture id=" + gestureId)
         val handled = gestures?.onSystemGesture(gestureId) ?: false
         if (!handled) {
-            Log.i(TAG, "gesture id=" + gestureId + " has no action")
+            Log.i(TAG, "gesture id=" + gestureId + " passed to system")
         }
         return handled
     }
@@ -245,6 +336,15 @@ class ReaderService : AccessibilityService() {
      * on older versions the gestures Android itself recognises still arrive through onGesture.
      */
     override fun onMotionEvent(event: MotionEvent) {
+        if (passthroughArmed) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> passthroughStarted = true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (passthroughStarted) {
+                    navHandler?.postDelayed({ clearPassthrough() }, PASSTHROUGH_RELEASE_DELAY_MS)
+                }
+            }
+            return
+        }
         gestures?.onTouchEvent(event)
     }
 
@@ -271,10 +371,11 @@ class ReaderService : AccessibilityService() {
      * Run the action a gesture is assigned to. Everything happens on the navigation thread, because
      * a gesture callback must return quickly or Android drops the next touch.
      */
-    /** True when something under the focus can actually scroll right now. */
-    private fun canScrollNow(): Boolean {
-        val anchor = currentFocused() ?: collectItems().firstOrNull() ?: return false
-        return findScrollContainer(anchor) != null
+    /** True when something under the focus or in the active window can scroll for [actionId]. */
+    private fun canScrollNow(actionId: String): Boolean {
+        val candidates = scrollCandidatesFor(actionId)
+        val anchor = currentFocused() ?: collectItems().firstOrNull()
+        return findScrollContainerFor(anchor, candidates) != null
     }
 
     private fun performGestureAction(actionId: String): Boolean {
@@ -282,7 +383,7 @@ class ReaderService : AccessibilityService() {
         // A scroll command with nothing to scroll must not eat the gesture: the system's own
         // two-finger swipe is how the notification shade opens, and swallowing it made that
         // gesture dead. The check is synchronous because a gesture callback has to answer now.
-        if (actionId in SCROLL_COMMANDS && !canScrollNow()) {
+        if (actionId in SCROLL_COMMANDS && !canScrollNow(actionId)) {
             DiagnosticLog.add("gesture passed to the system: nothing to scroll for " + actionId)
             return false
         }
@@ -313,12 +414,8 @@ class ReaderService : AccessibilityService() {
             "NEXT_CONTAINER" -> moveContainer(true)
             "PREVIOUS_WINDOW" -> cycleWindow(false)
             "NEXT_WINDOW" -> cycleWindow(true)
-            "SCROLL_FORWARD" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-            "SCROLL_BACK" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-            "SCROLL_UP" -> scroll(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id)
-            "SCROLL_DOWN" -> scroll(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id)
-            "SCROLL_LEFT" -> scroll(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id)
-            "SCROLL_RIGHT" -> scroll(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id)
+            "SCROLL_FORWARD", "SCROLL_BACK", "SCROLL_UP", "SCROLL_DOWN", "SCROLL_LEFT", "SCROLL_RIGHT" ->
+                scroll(actionId)
             "HOME" -> performGlobalAction(GLOBAL_ACTION_HOME)
             "BACK" -> performGlobalAction(GLOBAL_ACTION_BACK)
             "OVERVIEW" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
@@ -338,6 +435,7 @@ class ReaderService : AccessibilityService() {
                 say(if (voiceFeedback) VOICE_ON else VOICE_OFF)
             }
             "OPEN_NVDA_MENU" -> openNvdaMenu()
+            "ENABLE_PASS_THROUGH" -> enablePassthrough()
             "SELECT_NEXT_SETTING" -> ring?.next()
             "SELECT_PREVIOUS_SETTING" -> ring?.previous()
             "SELECTED_SETTING_NEXT_ACTION" -> ring?.change(true)
@@ -536,22 +634,300 @@ class ReaderService : AccessibilityService() {
         }
     }
 
-    private fun scroll(action: Int) {
-        val anchor = currentFocused() ?: collectItems().firstOrNull() ?: run {
-            say(NO_ELEMENT)
-            return
+    private fun scrollCandidatesFor(actionId: String): List<Int> = when (actionId) {
+        "SCROLL_UP" -> buildList {
+            add(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id)
+            add(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_UP.id)
+            }
         }
-        val container = findScrollContainer(anchor)
+        "SCROLL_DOWN" -> buildList {
+            add(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id)
+            add(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_DOWN.id)
+            }
+        }
+        "SCROLL_LEFT" -> buildList {
+            add(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id)
+            add(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT.id)
+            }
+        }
+        "SCROLL_RIGHT" -> buildList {
+            add(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id)
+            add(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT.id)
+            }
+        }
+        "SCROLL_BACK" -> listOf(
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id,
+        )
+        else -> listOf(
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id,
+        )
+    }
+
+    private fun scroll(actionId: String) {
+        val candidates = scrollCandidatesFor(actionId)
+        val anchor = currentFocused() ?: collectItems().firstOrNull()
+        val container = findScrollContainerFor(anchor, candidates)
         if (container == null) {
             say(NO_SCROLL)
             return
         }
-        val done = try {
-            container.performAction(action)
+        var done = false
+        for (action in candidates) {
+            done = try {
+                container.performAction(action)
+            } catch (t: Throwable) {
+                false
+            }
+            if (done) break
+        }
+        Log.i(TAG, "scroll " + actionId + " [" + classNameOf(container) + "] done=" + done)
+        DiagnosticLog.add("scroll " + actionId + " done=" + done)
+        if (!done) say(NO_SCROLL)
+    }
+
+    /**
+     * Pass the user's next single touch gesture straight through TouchExplorer to the underlying app
+     * (API 30+), then automatically restore touch exploration once that interaction ends.
+     */
+    private fun enablePassthrough() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            say(UNAVAILABLE)
+            return
+        }
+        val metrics = resources.displayMetrics
+        val fullDisplay = Region(0, 0, metrics.widthPixels, metrics.heightPixels)
+        try {
+            setTouchExplorationPassthroughRegion(Display.DEFAULT_DISPLAY, fullDisplay)
+            setGestureDetectionPassthroughRegion(Display.DEFAULT_DISPLAY, fullDisplay)
+            passthroughArmed = true
+            passthroughStarted = false
+            navHandler?.removeCallbacks(passthroughTimeoutRunnable)
+            navHandler?.postDelayed(passthroughTimeoutRunnable, PASSTHROUGH_TIMEOUT_MS)
+            Log.i(TAG, "passthrough enabled for next gesture")
+            DiagnosticLog.add("passthrough enabled for next gesture")
+            say(getString(R.string.reader_passthrough_ready))
         } catch (t: Throwable) {
+            Log.w(TAG, "enablePassthrough failed", t)
+            say(UNAVAILABLE)
+        }
+    }
+
+    private fun clearPassthrough() {
+        if (!passthroughArmed && !passthroughStarted) return
+        passthroughArmed = false
+        passthroughStarted = false
+        navHandler?.removeCallbacks(passthroughTimeoutRunnable)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val empty = Region()
+                setTouchExplorationPassthroughRegion(Display.DEFAULT_DISPLAY, empty)
+                setGestureDetectionPassthroughRegion(Display.DEFAULT_DISPLAY, empty)
+            } catch (t: Throwable) {
+                Log.w(TAG, "clearPassthrough failed", t)
+            }
+        }
+        DiagnosticLog.add("passthrough cleared")
+    }
+
+    private fun findAdjustable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.rangeInfo != null) return node
+        for (i in 0 until minOf(node.childCount, 4)) {
+            val child = try { node.getChild(i) } catch (_: Throwable) { null } ?: continue
+            if (child.rangeInfo != null) return child
+        }
+        var ancestor = node.parent
+        var climbed = 0
+        while (ancestor != null && climbed < 3) {
+            if (ancestor.rangeInfo != null) return ancestor
+            ancestor = ancestor.parent
+            climbed++
+        }
+        return null
+    }
+
+    private fun canAdjustFocus(): Boolean = findAdjustable(currentFocused()) != null
+
+    private fun adjustFocus(increase: Boolean) {
+        val node = findAdjustable(currentFocused()) ?: run {
+            say(NO_ELEMENT)
+            return
+        }
+        val scrollAction = if (increase) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        } else {
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        }
+        var done = try {
+            node.performAction(scrollAction)
+        } catch (_: Throwable) {
             false
         }
-        if (!done) say(NO_SCROLL)
+        if (!done) {
+            val range = node.rangeInfo
+            if (range != null) {
+                val span = range.max - range.min
+                val step = if (span > 0f) maxOf(span * 0.05f, 1f) else 1f
+                val targetValue = (range.current + if (increase) step else -step).coerceIn(range.min, range.max)
+                val args = Bundle().apply {
+                    putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, targetValue)
+                }
+                done = try {
+                    node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, args)
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+        }
+        if (done) {
+            try {
+                node.refresh()
+            } catch (_: Throwable) {
+            }
+            val desc = describeNode(node)
+            Log.i(TAG, "adjust increase=" + increase + " [" + classNameOf(node) + "] -> " + desc)
+            say(desc)
+        } else {
+            say(UNAVAILABLE)
+        }
+    }
+
+    private fun moveHeading(forward: Boolean) {
+        moveMatchingItem(
+            predicate = { item -> isHeadingNode(item) },
+            emptyMessage = getString(R.string.reader_no_heading),
+            forward = forward,
+        )
+    }
+
+    private fun moveControl(forward: Boolean) {
+        moveMatchingItem(
+            predicate = { item -> isActionable(item) },
+            emptyMessage = getString(R.string.reader_no_control),
+            forward = forward,
+        )
+    }
+
+    private fun isHeadingNode(node: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && node.isHeading) return true
+        val parent = node.parent
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && parent != null && parent.isHeading
+    }
+
+    private fun moveMatchingItem(
+        predicate: (AccessibilityNodeInfo) -> Boolean,
+        emptyMessage: String,
+        forward: Boolean,
+    ) {
+        val items = collectItems()
+        val matchingIndices = ArrayList<Int>()
+        for (i in items.indices) {
+            if (predicate(items[i])) matchingIndices.add(i)
+        }
+        if (matchingIndices.isEmpty()) {
+            Log.i(TAG, "jump empty -> " + emptyMessage)
+            say(emptyMessage)
+            return
+        }
+        val current = currentFocused()
+        val currentPos = if (current == null) -1 else items.indexOfFirst { it == current }
+        val targetListIndex = if (currentPos < 0) {
+            if (forward) matchingIndices.first() else matchingIndices.last()
+        } else if (forward) {
+            matchingIndices.firstOrNull { it > currentPos } ?: matchingIndices.first()
+        } else {
+            matchingIndices.lastOrNull { it < currentPos } ?: matchingIndices.last()
+        }
+        val target = items[targetListIndex]
+        val moved = try {
+            target.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        } catch (_: Throwable) {
+            false
+        }
+        Log.i(TAG, "jump target [" + classNameOf(target) + "] -> " + describeNode(target) + " focus=" + moved)
+        if (!moved) speak(describeNode(target))
+    }
+
+    private fun moveGranularity(unit: String, forward: Boolean) {
+        val nativeMask = when (unit) {
+            "characters" -> AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
+            "words" -> AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD
+            "lines" -> AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE
+            "paragraphs" -> AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH
+            else -> 0
+        }
+        val focused = currentFocused()
+        if (focused != null && nativeMask != 0 && (focused.movementGranularities and nativeMask) != 0) {
+            val action = if (forward) {
+                AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
+            } else {
+                AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
+            }
+            val args = Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT, nativeMask)
+                putBoolean(AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN, false)
+            }
+            val stepped = try {
+                focused.performAction(action, args)
+            } catch (_: Throwable) {
+                false
+            }
+            if (stepped) return
+        }
+
+        val pyUnit = when (unit) {
+            "characters" -> "character"
+            "words" -> "word"
+            "lines" -> "line"
+            "sentences" -> "sentence"
+            "paragraphs" -> "paragraph"
+            else -> "line"
+        }
+        val items = collectItems()
+        if (items.isEmpty()) {
+            say(NO_ELEMENT)
+            return
+        }
+        val visibleNodes = ArrayList<AccessibilityNodeInfo>(items.size)
+        val labels = ArrayList<String>(items.size)
+        for (item in items) {
+            val text = describeNode(item)
+            if (text.isNotBlank()) {
+                visibleNodes.add(item)
+                labels.add(text)
+            }
+        }
+        if (labels.isEmpty()) {
+            say(NO_ELEMENT)
+            return
+        }
+        try {
+            val cursor = Python.getInstance().getModule("review_cursor")
+            cursor.callAttr("set_content", org.json.JSONArray(labels).toString())
+            if (focused != null && focused != lastCursorFocusNode) {
+                val focusIdx = visibleNodes.indexOfFirst { it == focused }
+                if (focusIdx >= 0) {
+                    cursor.callAttr("set_piece", focusIdx)
+                }
+                lastCursorFocusNode = focused
+            }
+            val result = cursor.callAttr("move", pyUnit, forward).toString()
+            Log.i(TAG, "granularity cursor [" + pyUnit + " forward=" + forward + "] -> " + limit(result))
+            say(result)
+        } catch (t: Throwable) {
+            Log.e(TAG, "moveGranularity failed: " + unit, t)
+            say(UNAVAILABLE)
+        }
     }
 
     private fun spellLastPhrase() {
@@ -727,10 +1103,59 @@ class ReaderService : AccessibilityService() {
     private fun findScrollContainer(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var ancestor: AccessibilityNodeInfo? = node
         var climbed = 0
-        while (ancestor != null && climbed < MAX_CLIMB) {
+        while (ancestor != null && climbed < MAX_SCROLL_CLIMB) {
             if (ancestor.isScrollable) return ancestor
             ancestor = ancestor.parent
             climbed++
+        }
+        return null
+    }
+
+    private fun isScrollableFor(node: AccessibilityNodeInfo, candidates: List<Int>): Boolean {
+        if (!node.isVisibleToUser) return false
+        if (node.isScrollable) return true
+        val actions = try {
+            node.actionList
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        return actions.any { it.id in candidates }
+    }
+
+    private fun findScrollContainerFor(
+        anchor: AccessibilityNodeInfo?,
+        candidates: List<Int>,
+    ): AccessibilityNodeInfo? {
+        if (anchor != null) {
+            var ancestor: AccessibilityNodeInfo? = anchor
+            var climbed = 0
+            while (ancestor != null && climbed < MAX_SCROLL_CLIMB) {
+                if (isScrollableFor(ancestor, candidates)) return ancestor
+                ancestor = ancestor.parent
+                climbed++
+            }
+        }
+        val windows = safeWindows()
+        val orderedRoots = buildList {
+            windows.firstOrNull { it.isActive }?.root?.let { add(it) }
+            for (window in windows) {
+                window.root?.let { root -> if (root !in this) add(root) }
+            }
+        }
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        for (root in orderedRoots) {
+            queue.addLast(root to 0)
+        }
+        var visited = 0
+        while (queue.isNotEmpty() && visited < MAX_NODES) {
+            val (current, depth) = queue.removeFirst()
+            visited++
+            if (isScrollableFor(current, candidates)) return current
+            if (depth >= MAX_SEARCH_DEPTH) continue
+            for (i in 0 until current.childCount) {
+                val child = try { current.getChild(i) } catch (_: Throwable) { null } ?: continue
+                if (child.isVisibleToUser) queue.addLast(child to depth + 1)
+            }
         }
         return null
     }
@@ -831,6 +1256,7 @@ class ReaderService : AccessibilityService() {
         }
 
         lastSelectionText = ""
+        if (System.currentTimeMillis() - lastGranularityStepAt < GRANULARITY_SILENCE_MS) return
         if (!echoCharacters()) return
         // The character the caret just passed, the way a reader announces a caret step.
         val index = start - 1
@@ -962,6 +1388,32 @@ class ReaderService : AccessibilityService() {
                 parts.add(if (node.isChecked) checked else unchecked)
             }
         }
+        val stateDesc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            node.stateDescription?.toString()
+        } else {
+            null
+        }
+        val range = node.rangeInfo
+        if (range != null) {
+            val span = range.max - range.min
+            val rangeLabel = if (span > 0f && range.type != AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT) {
+                val pct = ((range.current - range.min) * 100f / span).toInt().coerceIn(0, 100)
+                "$pct%"
+            } else {
+                range.current.toInt().toString()
+            }
+            val redundantWithState = !stateDesc.isNullOrBlank() && mentions(stateDesc, rangeLabel)
+            if (!redundantWithState && !mentions(label, rangeLabel)) parts.add(rangeLabel)
+        }
+        if (!stateDesc.isNullOrBlank() &&
+            !mentions(label, stateDesc) &&
+            parts.none { mentions(it, stateDesc) }
+        ) {
+            parts.add(stateDesc)
+        }
+        if (node.isSelected && !node.isCheckable && !mentions(label, getString(R.string.reader_state_selected))) {
+            parts.add(getString(R.string.reader_state_selected))
+        }
         if (!node.isEnabled && !mentions(label, getString(R.string.reader_state_disabled))) {
             parts.add(getString(R.string.reader_state_disabled))
         }
@@ -1064,9 +1516,15 @@ class ReaderService : AccessibilityService() {
     )
 
     private fun isActionable(node: AccessibilityNodeInfo): Boolean =
-        node.isClickable || node.isLongClickable || node.isCheckable || node.isEditable
+        node.isClickable ||
+            node.isLongClickable ||
+            node.isCheckable ||
+            node.isEditable ||
+            node.rangeInfo != null ||
+            (node.isFocusable && !node.isScrollable && node.childCount == 0 && ownLabel(node) != null)
 
     private fun roleOf(node: AccessibilityNodeInfo): String? {
+        if (node.rangeInfo != null) return getString(R.string.reader_role_slider)
         val name = node.className?.toString()
         if (name != null) {
             when {
@@ -1074,9 +1532,16 @@ class ReaderService : AccessibilityService() {
                 name.contains("RadioButton") -> return getString(R.string.reader_role_radio)
                 name.contains("Switch") || name.contains("ToggleButton") ->
                     return getString(R.string.reader_role_switch)
+                name.contains("SeekBar") -> return getString(R.string.reader_role_slider)
+                name.contains("Spinner") -> return getString(R.string.reader_role_dropdown)
                 name.contains("EditText") -> return getString(R.string.reader_role_edit)
+                name.contains("Tab") -> return getString(R.string.reader_role_tab)
                 name.endsWith("Button") -> return getString(R.string.reader_role_button)
+                name.contains("ImageView") -> return getString(R.string.reader_role_image)
             }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && node.isHeading) {
+            return getString(R.string.reader_role_heading)
         }
         return if (node.isEditable) getString(R.string.reader_role_edit) else null
     }
@@ -1139,6 +1604,9 @@ class ReaderService : AccessibilityService() {
         AccessibilityEvent.TYPE_VIEW_HOVER_EXIT -> "hoverExit"
         AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "textChanged"
         AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "windowStateChanged"
+        AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY -> "textTraversed"
+        AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> "touchStart"
+        AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> "touchEnd"
         else -> type.toString()
     }
 
@@ -1201,6 +1669,11 @@ class ReaderService : AccessibilityService() {
         const val MAX_DIALOG_DEPTH = 3
         const val MAX_NODES = 800
         const val MAX_CLIMB = 6
+        const val MAX_SCROLL_CLIMB = 24
+        const val HOVER_REANNOUNCE_MS = 1200L
+        const val GRANULARITY_SILENCE_MS = 250L
+        const val PASSTHROUGH_TIMEOUT_MS = 8000L
+        const val PASSTHROUGH_RELEASE_DELAY_MS = 120L
         const val REPEAT_WINDOW_MS = 300L
         const val SCROLL_SETTLE_MS = 150L
         const val STATUS_BAR_DIVISOR = 8
@@ -1219,9 +1692,13 @@ class ReaderService : AccessibilityService() {
 
         val HANDLED_TYPES = intArrayOf(
             AccessibilityEvent.TYPE_VIEW_HOVER_ENTER,
+            AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY,
+            AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
+            AccessibilityEvent.TYPE_TOUCH_INTERACTION_END,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
         )
     }
 }
