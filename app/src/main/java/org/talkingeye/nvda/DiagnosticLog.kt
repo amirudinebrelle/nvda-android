@@ -1,0 +1,343 @@
+package org.talkingeye.nvda
+
+import android.app.ActivityManager
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.BufferedWriter
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.text.SimpleDateFormat
+import java.util.ArrayDeque
+import java.util.Date
+import java.util.Locale
+
+object DiagnosticLog {
+
+    private const val MAX_LINES = 3000
+    private const val MAX_EXIT_REASONS = 8
+    private const val MAX_HISTORY_CHARS = 20000
+    private const val MAX_LOGCAT_LINES = 400
+    private const val MAX_LOGCAT_LINE_CHARS = 600
+    private const val CRASH_HISTORY_FILE = "crash_history.txt"
+
+    // The log also lives in a file, because a blind user cannot be asked to save a report before
+    // closing the app: the phone keeps the file and the last run for him, at a fixed path.
+    private const val LOG_DIR = "TalkingEye"
+    private const val LOG_FILE = "talking-eye-log.txt"
+    private const val PREVIOUS_FILE = "talking-eye-log-previous.txt"
+    private const val FLUSH_EVERY = 20
+
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    private var writer: BufferedWriter? = null
+
+    private var sinceFlush = 0
+
+    private val lock = Any()
+    private val lines = ArrayDeque<String>()
+    private val lineFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val reportFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+
+    /**
+     * Start this run's log file. The run that just ended becomes the previous file, so one run's
+     * fault and the run before it are both on the phone after a restart.
+     */
+    fun attach(context: Context) {
+        if (writer != null) {
+            return
+        }
+        appContext = context.applicationContext
+        try {
+            val file = logFile(context)
+            file.parentFile?.mkdirs()
+            val previous = File(file.parentFile, PREVIOUS_FILE)
+            if (file.exists()) {
+                try {
+                    if (previous.exists()) {
+                        previous.delete()
+                    }
+                    file.renameTo(previous)
+                } catch (ignored: Throwable) {
+                }
+            }
+            writer = BufferedWriter(OutputStreamWriter(FileOutputStream(file, true), "UTF-8"))
+            write("---- app started " + reportFormat.format(Date()) + " ----")
+        } catch (problem: Throwable) {
+            writer = null
+        }
+    }
+
+    /** Where this run's log is: an ordinary file, at a path that does not change. */
+    fun logFile(context: Context): File {
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        return File(File(base, LOG_DIR), LOG_FILE)
+    }
+
+    fun previousLogFile(context: Context): File {
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        return File(File(base, LOG_DIR), PREVIOUS_FILE)
+    }
+
+    /** The copy in the phone's Download folder, so it can be attached in any app. */
+    fun downloadCopy(): File = File(
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+        LOG_DIR + "/" + LOG_FILE,
+    )
+
+    fun downloadPreviousCopy(): File = File(
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+        LOG_DIR + "/" + PREVIOUS_FILE,
+    )
+
+    fun paths(context: Context): String = buildString {
+        append("this run: ").append(logFile(context).absolutePath)
+        append("\nprevious run: ").append(previousLogFile(context).absolutePath)
+        append("\ncopy in Downloads: ").append(downloadCopy().absolutePath)
+    }
+
+    private fun write(text: String) {
+        try {
+            val out = writer ?: return
+            synchronized(lock) {
+                out.write(text)
+                out.write("\n")
+                out.flush()
+            }
+        } catch (problem: Throwable) {
+        }
+    }
+
+    /**
+     * Keep a copy in the phone's Download folder. Android 10 and later only let an app write there
+     * through MediaStore; older versions take a plain file. The copy is refreshed every few lines,
+     * so the newest lines are there even if the app is killed without a clean close.
+     */
+    /** Copy the log to the Download folder only when the user asks for it, and say what it holds. */
+    fun exportToDownloads(context: Context): String {
+        return try {
+            val source = logFile(context)
+            if (!source.exists()) {
+                "لا يوجد سجل بعد"
+            } else {
+                val header = "# سجل Talking Eye. قد يحتوي أسماء التطبيقات والملفات التي فُتحت، ورسائل الخطأ.\n" +
+                    "# لا يحتوي النص المقروء من الشاشة ولا ما تكتبه.\n"
+                val body = header + source.readText()
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, LOG_FILE)
+                        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + LOG_DIR)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        resolver.openOutputStream(uri, "wt")?.use { it.write(body.toByteArray()) }
+                    }
+                } else {
+                    val target = downloadCopy()
+                    target.parentFile?.mkdirs()
+                    target.writeText(body)
+                }
+                downloadCopy().absolutePath
+            }
+        } catch (problem: Throwable) {
+            "تعذّر تصدير السجل"
+        }
+    }
+
+    private fun mirrorToDownloads() {
+        val context = appContext ?: return
+        try {
+            val source = logFile(context)
+            if (!source.exists()) {
+                return
+            }
+            val text = source.readText()
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, LOG_FILE)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + LOG_DIR)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri, "wt")?.use { stream ->
+                        stream.write(text.toByteArray())
+                    }
+                }
+            } else {
+                val target = downloadCopy()
+                target.parentFile?.mkdirs()
+                target.writeText(text)
+            }
+        } catch (problem: Throwable) {
+            // The app's own file is still the record; a failed copy must not break logging.
+        }
+    }
+
+    fun add(line: String) {
+        val stamped = lineFormat.format(Date()) + " " + line
+        synchronized(lock) {
+            lines.addLast(stamped)
+            while (lines.size > MAX_LINES) {
+                lines.removeFirst()
+            }
+        }
+        write(stamped)
+        // Nothing is copied to shared storage on its own any more: the file stays app-private
+        // until the user asks for a copy, because the log can describe what was on his screen.
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            lines.clear()
+        }
+    }
+
+    fun rememberCrash(context: Context, details: String) {
+        try {
+            val stamp = synchronized(lock) { reportFormat.format(Date()) }
+            val file = File(context.filesDir, CRASH_HISTORY_FILE)
+            val existing = if (file.exists()) file.readText() else ""
+            val combined = existing + "---- crash seen at " + stamp + " ----\n" + details + "\n"
+            file.writeText(combined.takeLast(MAX_HISTORY_CHARS))
+        } catch (ignored: Throwable) {
+        }
+    }
+
+    fun buildReport(context: Context): String {
+        val builder = StringBuilder()
+
+        builder.append("== log files ==\n")
+        builder.append(paths(context)).append("\n\n")
+
+        synchronized(lock) {
+            builder.append("created=").append(reportFormat.format(Date())).append('\n')
+            builder.append("device=").append(Build.MANUFACTURER).append(' ')
+                .append(Build.MODEL).append('\n')
+            builder.append("android=").append(Build.VERSION.RELEASE)
+                .append(" sdk=").append(Build.VERSION.SDK_INT).append('\n')
+            builder.append("lines=").append(lines.size).append('\n')
+        }
+
+        builder.append("\n== process exit reasons ==\n")
+        builder.append(exitReasons(context))
+
+        builder.append("\n== crash history ==\n")
+        builder.append(readCrashHistory(context))
+
+        builder.append("\n== system crash buffer (own app) ==\n")
+        builder.append(readLogcat("-b", "crash", "-d", "-v", "time"))
+
+        builder.append("\n== system log (own app) ==\n")
+        builder.append(
+            readLogcat("-d", "-v", "time", "-s", "AndroidRuntime:E", "System.err:W", "TalkingEye:V")
+        )
+
+        builder.append("\n== log ==\n")
+        synchronized(lock) {
+            for (line in lines) {
+                builder.append(line).append('\n')
+            }
+        }
+
+        return builder.toString()
+    }
+
+    private fun readLogcat(vararg args: String): String {
+        return try {
+            val command = ArrayList<String>()
+            command.add("logcat")
+            command.addAll(args.toList())
+
+            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val tail = ArrayDeque<String>()
+
+            process.inputStream.bufferedReader().useLines { sequence ->
+                for (line in sequence) {
+                    tail.addLast(line.take(MAX_LOGCAT_LINE_CHARS))
+                    while (tail.size > MAX_LOGCAT_LINES) {
+                        tail.removeFirst()
+                    }
+                }
+            }
+            process.destroy()
+
+            if (tail.isEmpty()) {
+                "empty\n"
+            } else {
+                tail.joinToString("\n", postfix = "\n")
+            }
+        } catch (problem: Throwable) {
+            "failed: " + problem.javaClass.simpleName + ": " + problem.message + "\n"
+        }
+    }
+
+    private fun readCrashHistory(context: Context): String {
+        return try {
+            val file = File(context.filesDir, CRASH_HISTORY_FILE)
+            if (file.exists()) file.readText() else "none\n"
+        } catch (problem: Throwable) {
+            "unreadable\n"
+        }
+    }
+
+    private fun exitReasons(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "needs Android 11\n"
+
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return "unavailable\n"
+
+        val infos = try {
+            manager.getHistoricalProcessExitReasons(null, 0, MAX_EXIT_REASONS)
+        } catch (problem: Throwable) {
+            return "failed: " + problem.javaClass.simpleName + "\n"
+        }
+
+        if (infos.isEmpty()) return "none\n"
+
+        val builder = StringBuilder()
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+
+        for (info in infos) {
+            builder.append(format.format(Date(info.timestamp)))
+                .append(" reason=").append(reasonName(info.reason))
+                .append(" status=").append(info.status)
+                .append(" importance=").append(info.importance)
+                .append(" process=").append(info.processName)
+                .append(" desc=").append(info.description)
+                .append('\n')
+        }
+
+        return builder.toString()
+    }
+
+    private fun reasonName(reason: Int): String {
+        return when (reason) {
+            1 -> "EXIT_SELF"
+            2 -> "SIGNALED"
+            3 -> "LOW_MEMORY"
+            4 -> "CRASH"
+            5 -> "CRASH_NATIVE"
+            6 -> "ANR"
+            7 -> "INITIALIZATION_FAILURE"
+            8 -> "PERMISSION_CHANGE"
+            9 -> "EXCESSIVE_RESOURCE_USAGE"
+            10 -> "USER_REQUESTED"
+            11 -> "USER_STOPPED"
+            12 -> "DEPENDENCY_DIED"
+            13 -> "OTHER"
+            14 -> "FREEZER"
+            15 -> "PACKAGE_STATE_CHANGE"
+            16 -> "PACKAGE_UPDATED"
+            else -> "UNKNOWN($reason)"
+        }
+    }
+}

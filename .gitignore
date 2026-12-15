@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+*/build/
+
+# Android Studio / IDE
+.idea/
+*.iml
+.cxx/
+captures/
+local.properties
+
+# Signing & local secrets
+release.properties
+*.jks
+*.keystore
+
+# Chaquopy generated artifacts
+app/build/
+
+# OS / temporary files
+.DS_Store
+*~
+*.swp
+*.log

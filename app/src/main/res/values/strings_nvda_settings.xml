@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NVDA settings window (docs/SPEC-UI-AR.txt).
+  Category titles are generated from build/label-map.json, which carries NVDA's own
+  Arabic translation; NVDA's mnemonic marker "&" is removed because Android has no
+  keyboard mnemonics. Reason sentences are copied verbatim from the spec and are the
+  only text a category that is not ported shows. The store panel placeholder at the
+  bottom is app scaffolding for Item 4: English on purpose, not a label and not a fake
+  control.
+-->
+<resources>
+
+    <!-- Window and buttons. OK and Cancel reuse strings_reader.xml. -->
+    <string name="nvda_settings_title">إعدادات NVDA</string>
+    <string name="nvda_settings_apply">تطبيق</string>
+
+    <!-- Preferences menu (docs/SPEC-UI-AR.txt, build/label-map.json), & stripped.
+         Speech dictionaries and Punctuation/symbol pronunciation reuse the labels
+         strings_reader.xml already carries; they are the same NVDA strings. -->
+    <string name="nvda_preferences_title">تفضيلات</string>
+    <string name="nvda_preferences_settings">الإعدادات...</string>
+    <string name="nvda_preferences_gestures">تخصيص اختصارات NVDA...</string>
+
+    <!-- Category titles: label-map.json, & stripped. Speech and Keyboard reuse the
+         labels strings_reader.xml already carries; they are the same NVDA strings. -->
+    <string name="nvda_category_general">عام</string>
+    <string name="nvda_category_braille">الخط البارز Braille</string>
+    <string name="nvda_category_audio">الصوت</string>
+    <string name="nvda_category_privacy_security">الخصوصية والأمان</string>
+    <string name="nvda_category_vision">الرؤية</string>
+    <string name="nvda_category_magnifier">التكبير</string>
+    <string name="nvda_category_mouse">الفأرة</string>
+    <string name="nvda_category_touch_interaction">التفاعل باللمس</string>
+    <string name="nvda_category_review_cursor">مؤشر الاستعراض</string>
+    <string name="nvda_category_object_presentation">عرض الكائن</string>
+    <string name="nvda_category_input_composition">كتابة الأحرف الآسيوية</string>
+    <string name="nvda_category_browse_mode">نمط التصفح</string>
+    <string name="nvda_category_document_formatting">تنسيق المستند</string>
+    <string name="nvda_category_document_navigation">التنقُّل ضمن المستند</string>
+    <string name="nvda_category_math">رياضيات</string>
+    <string name="nvda_category_addon_store">مستودع الإضافات...</string>
+    <string name="nvda_category_remote_access">التحكُّم عن بُعد (Remote Access)</string>
+    <string name="nvda_category_windows_ocr">التعرف الضوئي على الأحرف الخاص ب Windows</string>
+    <string name="nvda_category_advanced">متقدم</string>
+
+    <!-- Status wording from the spec: «لم يُنقل بعد» / «لا ينطبق». -->
+    <string name="nvda_status_not_ported">لم يُنقل بعد</string>
+    <string name="nvda_status_not_applicable">لا ينطبق</string>
+
+    <!-- Reasons, verbatim from the spec. -->
+    <string name="nvda_reason_general">اللغة، حفظ الإعدادات عند الخروج، فحص التحديثات.</string>
+    <string name="nvda_reason_braille">لا إخراج برايل ولا إدخال برايل.</string>
+    <string name="nvda_reason_audio">خفض أصوات التطبيقات، تقسيم الصوت، جهاز الخروج.</string>
+    <string name="nvda_reason_privacy_security">لم يُنقل بعد.</string>
+    <string name="nvda_reason_vision">التمييز البصري وستارة الشاشة.</string>
+    <string name="nvda_reason_magnifier">التكبير.</string>
+    <string name="nvda_reason_mouse">لا فأرة في أندرويد.</string>
+    <string name="nvda_reason_touch_interaction">أوضاع اللمس الأربعة في NVDA.</string>
+    <string name="nvda_reason_review_cursor">مؤشر الاستعراض نفسه غير موجود.</string>
+    <string name="nvda_reason_object_presentation">ما ينطقه المنفذ عن الأدوار والحالات يُبنى في Kotlin لا في إعدادات NVDA.</string>
+    <string name="nvda_reason_input_composition">خاص بكتابة الأحرف الآسيوية.</string>
+    <string name="nvda_reason_browse_mode">نمط التصفح والتنقل في الويب.</string>
+    <string name="nvda_reason_document_formatting">لم يُنقل بعد.</string>
+    <string name="nvda_reason_document_navigation">لم يُنقل بعد.</string>
+    <string name="nvda_reason_math">قراءة المحتوى الرياضي.</string>
+    <string name="nvda_reason_addon_store">لم يُنقل بعد: هذه إعدادات قناة التحديث وإشعارات التحديث في NVDA. المتجر نفسه يعمل ويُفتح من مدير الإضافات.</string>
+    <string name="nvda_reason_remote_access">التحكم عن بُعد.</string>
+    <string name="nvda_reason_windows_ocr">خاص بويندوز.</string>
+    <string name="nvda_reason_advanced">لم يُنقل بعد.</string>
+
+    <!-- Speech panel: the 24 items of docs/SPEC-UI-AR.txt in the spec's order. The labels
+         are label-map.json minus NVDA's "&" mnemonic marker. "Change", "Report language
+         changes" and "Say all reads by" have no Arabic msgstr in the bundle, so they stay
+         in English exactly as the spec says. -->
+    <string name="nvda_speech_change">تغيير...</string>
+    <string name="nvda_speech_voice">الصوت</string>
+    <string name="nvda_speech_variant">أصوات متعددة</string>
+    <string name="nvda_speech_rate">السرعة</string>
+    <string name="nvda_speech_rate_boost">زيادة معدّل السرعة</string>
+    <string name="nvda_speech_pitch">الحِدّة</string>
+    <string name="nvda_speech_volume">مستوى الصوت</string>
+    <string name="nvda_speech_inflection">التنغيم</string>
+    <string name="nvda_speech_auto_language">الانتقال الآلي بين اللغات (عند دعم ذلك)</string>
+    <string name="nvda_speech_auto_dialect">الانتقال الآلي بين اللهجات (عند دعم ذلك)</string>
+    <string name="nvda_speech_report_language">الإعلان عن لغة النص عند تغيرها أثناء القراءة</string>
+    <string name="nvda_speech_report_unsupported">الإعلان عند تغيّر لغة النص للغة لا تدعمها آلة النُطق المستخدمة</string>
+    <string name="nvda_speech_symbol_level">مستوى قراءة الرموز وعلامات الترقيم:</string>
+    <string name="nvda_speech_trust_voice">الاعتماد على لغة آلة النطق عند معالجة الأحرف والرموز</string>
+    <string name="nvda_speech_unicode_normalization">تسوية Unicode</string>
+    <string name="nvda_speech_say_all_unit">الوحدة النصية للقراءة المتواصلة</string>
+    <string name="nvda_speech_report_normalized">الإشارة لحصول تسوية بكلمة \"مُوحَّد\" عند التنقُّل حرفًا حرفًا</string>
+    <string name="nvda_speech_cldr">بيانات Unicode Consortium (بما في ذلك الرموز التعبيرية)</string>
+    <string name="nvda_speech_cap_pitch">نسبة حدة النطق للأحرف الكبيرة</string>
+    <string name="nvda_speech_say_cap">نُطق كلمة \"CAP\" قبل الحروف الكبيرة</string>
+    <string name="nvda_speech_beep_caps">إصدار صفير عند الحروف الكبيرة</string>
+    <string name="nvda_speech_spelling">استخدام خاصية تصحيح الهجاء إن كانت مدعمة</string>
+    <string name="nvda_speech_delayed_descriptions">الإعلان مع التراخي عن الأوصاف الصوتية للأحرف عند تحريك المؤشّر</string>
+    <string name="nvda_speech_modes">الأوضاع المتاحة عند استخدام أمر التنقُّل بين أنماط النُطق:</string>
+
+    <!-- Values of the speech panel's choice rows. Every one is NVDA's own Arabic label for
+         that choice: "Enabled" and "Disabled" as config\featureFlagEnums.py spells them,
+         "Default" as the bundle translates it, and the Say all units whose msgstr is empty
+         in the bundle, so they stay in English. -->
+    <string name="nvda_option_default">الافتراضي</string>
+    <string name="nvda_option_enabled">تفعيل</string>
+    <string name="nvda_option_disabled">تعطيل</string>
+    <string name="nvda_say_all_sentence">Sentence where possible</string>
+    <string name="nvda_say_all_paragraph">Paragraph</string>
+    <string name="nvda_say_all_line">Line</string>
+
+    <!-- App text: the reader refuses a speech mode cycle with fewer than two modes, and the
+         dialog stays open so the modes can be checked again. -->
+    <string name="nvda_speech_modes_minimum">At least two speech modes must stay in the cycle.</string>
+
+    <!-- Keyboard panel: the 11 items of docs/SPEC-UI-AR.txt in the spec's order. The labels
+         are label-map.json minus NVDA's "&" mnemonic marker. -->
+    <string name="nvda_keyboard_layout">نمط لوحة المفاتيح:</string>
+    <string name="nvda_keyboard_speak_typed_characters">نُطق الأحرف المكتوبة:</string>
+    <string name="nvda_keyboard_speak_typed_words">نُطق الكلمات المكتوبة:</string>
+    <string name="nvda_keyboard_speak_command_keys">نُطق مفاتيح الأوامر</string>
+    <string name="nvda_keyboard_speech_interrupt_characters">توقُّف النُطق أثناء كتابة الأحرف</string>
+    <string name="nvda_keyboard_speech_interrupt_enter">توقُّف النُطق عند ضغط مفتاح الإدخال</string>
+    <string name="nvda_keyboard_allow_skim_reading">إتاحةُ التصفُّح أثناء القراءة المتواصلة</string>
+    <string name="nvda_keyboard_beep_lowercase_capslock">إصدار نغمة صوتية عند كتابة الأحرف الصغيرة إن كان مفتاح تكبير الحروف قيد التشغيل</string>
+    <string name="nvda_keyboard_alert_spelling_errors">إصدار صوت عند وجود خطأ هجائي أثناء الكتابة</string>
+    <string name="nvda_keyboard_handle_injected_keys">التعامل مع المفاتيح المخصصة للتطبيقات الأخرى</string>
+    <string name="nvda_keyboard_multi_press_timeout">مهلةُ الضغط على مفاتيح الاختصار القابلة للضغطات المتعددة (مللي ثانية):</string>
+
+    <!-- Values of the keyboard panel's choice rows: NVDA's own Arabic labels for the two
+         keyboard layouts and for the three typing echo choices. -->
+    <string name="nvda_keyboard_layout_desktop">حاسوب مكتبي</string>
+    <string name="nvda_keyboard_layout_laptop">حاسوب محمول</string>
+    <string name="nvda_keyboard_echo_off">تعطيل</string>
+    <string name="nvda_keyboard_echo_edit_controls">في حقول التحرير فقط</string>
+    <string name="nvda_keyboard_echo_always">دائمًا</string>
+
+    <!-- Add-on store window (docs/SPEC-UI-AR.txt, section 3). The title, the four
+         tabs and the five actions come from build/label-map.json with NVDA's mnemonic
+         marker "&" removed; the status, details, actions, search and close texts are
+         the spec's supporting texts from the same map. Store states and errors reuse
+         strings_reader.xml's existing sentences. -->
+    <string name="nvda_store_title">مستودع الإضافات...</string>
+    <string name="nvda_store_tab_installed">الإضافات المثبَّتة</string>
+    <string name="nvda_store_tab_updatable">الإضافات القابلة للتحديث</string>
+    <string name="nvda_store_tab_available">الإضافات المتوفرة</string>
+    <string name="nvda_store_tab_incompatible">إضافات مثَبَّتة غير متوافقة</string>
+    <string name="nvda_store_action_install">تثبيت</string>
+    <string name="nvda_store_action_update">تحديث</string>
+    <string name="nvda_store_action_remove">إزالة</string>
+    <string name="nvda_store_action_disable">تعطيل</string>
+    <string name="nvda_store_action_enable">تفعيل</string>
+    <string name="nvda_store_status">الحالة:</string>
+    <string name="nvda_store_details">تفاصيل أخرى:</string>
+    <string name="nvda_store_actions">إجراءات</string>
+    <string name="nvda_store_search">بحث</string>
+    <string name="nvda_store_close">إغلاق</string>
+
+</resources>

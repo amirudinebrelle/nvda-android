@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Talking Eye NVDA</string>
+
+    <string name="save_report_button">حفظ تقرير التشخيص</string>
+    <string name="report_saved">تم حفظ التقرير</string>
+    <string name="report_save_failed">تعذر حفظ التقرير</string>
+    <string name="report_save_unsupported">الجهاز لا يدعم نافذة الحفظ</string>
+</resources>
