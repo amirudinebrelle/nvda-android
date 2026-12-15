@@ -265,6 +265,7 @@ class SpeechController(appContext: Context) {
             TextToSpeech.QUEUE_ADD
         }
 
+        DiagnosticLog.detailed("SPEECH speak id=$utteranceId len=${text.length} flush=$flush")
         val result = engine.speak(text, queueMode, null, utteranceId)
 
         if (result == TextToSpeech.ERROR) {

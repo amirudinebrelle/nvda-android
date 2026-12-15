@@ -138,6 +138,53 @@ object SettingsControls {
     }
 
     /**
+     * A button backed by `(valueKey, displayLabel)` pairs that tracks the current choice inside its
+     * click dialog without needing caller-side list translation.
+     */
+    fun namedChoiceRow(
+        context: Context,
+        label: String,
+        options: List<Pair<String, String>>,
+        current: String,
+        onChoose: (String) -> Unit,
+    ): Button {
+        val values = options.map { it.first }
+        val names = options.map { it.second }
+        var selected = values.indexOf(current)
+        val button = actionButton(context, label) {}
+        fun show() {
+            if (selected in names.indices) {
+                val text = if (label.trimEnd().endsWith(":")) {
+                    label + " " + names[selected]
+                } else {
+                    label + ": " + names[selected]
+                }
+                button.text = text
+                button.contentDescription = text
+            } else {
+                button.text = label
+                button.contentDescription = label
+            }
+            button.isEnabled = names.isNotEmpty()
+        }
+        show()
+        button.setOnClickListener {
+            if (names.isEmpty()) return@setOnClickListener
+            AlertDialog.Builder(context)
+                .setTitle(label)
+                .setSingleChoiceItems(names.toTypedArray(), selected) { dialog, which ->
+                    selected = which
+                    show()
+                    onChoose(values[which])
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.settings_cancel, null)
+                .show()
+        }
+        return button
+    }
+
+    /**
      * A whole-number row. It opens a dialog with a numeric field and keeps the dialog open
      * when the value is out of range, so a typo cannot quietly become a setting.
      */

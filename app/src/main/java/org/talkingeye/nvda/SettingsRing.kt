@@ -94,6 +94,7 @@ internal class SettingsRing(
                 val next = (current + if (increase) STEP else -STEP).coerceIn(0, 100)
                 write(name, next)
                 Log.i("TalkingEye", "ring speech " + name + "=" + next)
+                DiagnosticLog.info("ring speech " + name + "=" + next)
                 speak(label(name) + ": " + next)
             }
             "variant" -> cycleVariant(values, forward)
@@ -135,6 +136,7 @@ internal class SettingsRing(
         }
         currentId = list[nextIndex]
         Log.i("TalkingEye", "ring select -> " + currentId)
+        DiagnosticLog.info("ring select -> " + currentId)
         if (currentId in NAVIGATION_MODES) {
             speak(label(currentId))
             return

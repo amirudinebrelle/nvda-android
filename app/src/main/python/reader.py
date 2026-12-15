@@ -119,7 +119,7 @@ def _install_log_bridge():
 		handler = _AndroidLogHandler()
 		handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
 		logHandler.log.addHandler(handler)
-		logHandler.log.setLevel(logging.INFO)
+		_sync_python_log_level(DiagnosticLog.getLevelKey())
 		_log("log bridge installed")
 	except Exception:
 		_log("log bridge failed: " + traceback.format_exc())
@@ -549,8 +549,13 @@ def get_settings():
 		"alertForSpellingErrors": True,
 		"handleInjectedKeys": True,
 		"multiPressTimeout": 500,
+		"diagnosticLogLevel": DiagnosticLog.getLevelKey(),
 		"booted": _booted,
 	}
+	try:
+		values["diagnosticLogLevel"] = str(DiagnosticLog.getLevelKey())
+	except Exception:
+		pass
 	if not _booted:
 		return json.dumps(values)
 	try:
@@ -651,10 +656,44 @@ def get_settings():
 	return json.dumps(values)
 
 
+def _sync_python_log_level(level_key):
+	"""Align Android DiagnosticLog level and NVDA's Python logger threshold cleanly."""
+	key = str(level_key).strip().lower()
+	try:
+		import logHandler
+
+		if key == "detailed":
+			logHandler.log.setLevel(logging.DEBUG)
+		elif key == "info":
+			logHandler.log.setLevel(logging.INFO)
+		else:
+			logHandler.log.setLevel(logging.WARNING)
+	except Exception:
+		pass
+	return key
+
+
 def set_setting(name, value):
 	"""Change one setting in NVDA's config and save it, so it survives a restart."""
+	if name == "diagnosticLogLevel":
+		choice = str(value).strip().lower()
+		if choice not in ("minimal", "info", "detailed"):
+			return "unknown diagnostic log level: " + choice
+		try:
+			DiagnosticLog.setLevel(choice)
+			_sync_python_log_level(choice)
+			if _booted:
+				import config
+
+				nvda_level = "DEBUG" if choice == "detailed" else ("INFO" if choice == "info" else "WARNING")
+				config.conf["general"]["loggingLevel"] = nvda_level
+				config.conf.save()
+		except Exception:
+			_log("set_setting(diagnosticLogLevel) failed: " + traceback.format_exc())
+			return "ERROR: " + traceback.format_exc()
+		return "ok"
 	if not _booted:
-		return json.dumps(values)
+		return "not booted"
 	try:
 		import config
 

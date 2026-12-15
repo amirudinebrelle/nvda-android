@@ -173,10 +173,18 @@ class ReaderService : AccessibilityService() {
 
         if (type !in HANDLED_TYPES) {
             // Every event type is counted, so a report shows what the service really receives.
-            if (count <= 3) {
-                Log.i(TAG, "other event " + name)
+            if (count <= 3 || DiagnosticLog.isDetailedEnabled()) {
+                val pkg = e.packageName?.toString() ?: "?"
+                val msg = "other event $name pkg=$pkg win=${e.windowId} cls=${e.className ?: "?"}"
+                Log.i(TAG, msg)
+                DiagnosticLog.detailed(msg)
             }
             return
+        }
+
+        if (DiagnosticLog.isDetailedEnabled()) {
+            val pkg = e.packageName?.toString() ?: "?"
+            DiagnosticLog.detailed("event $name pkg=$pkg win=${e.windowId} cls=${e.className ?: "?"}")
         }
 
         eventQueue?.offer(e)
@@ -216,6 +224,7 @@ class ReaderService : AccessibilityService() {
 
         if (target == null) {
             Log.i(TAG, "event hoverEnter [" + classNameOf(source) + "] -> none")
+            DiagnosticLog.detailed("hoverEnter dropped: " + nodeDiag(source))
             return
         }
 
@@ -230,6 +239,7 @@ class ReaderService : AccessibilityService() {
             lastHoveredNode = target
             lastHoveredAt = now
             Log.i(TAG, "event hoverEnter [" + classNameOf(target) + "] -> " + label + " (already focused)")
+            DiagnosticLog.detailed("hoverEnter refocus target=" + nodeDiag(target))
             speak(label)
             return
         }
@@ -245,6 +255,7 @@ class ReaderService : AccessibilityService() {
         }
 
         Log.i(TAG, "event hoverEnter [" + classNameOf(target) + "] -> " + label + " focus=" + focused)
+        DiagnosticLog.detailed("hoverEnter target=" + nodeDiag(target) + " focus=" + focused)
 
         if (!focused) {
             speak(label)
@@ -296,6 +307,7 @@ class ReaderService : AccessibilityService() {
 
         val label = describeNode(node)
         Log.i(TAG, "event accessibilityFocused [" + classNameOf(node) + "] -> " + label)
+        DiagnosticLog.detailed("a11yFocus " + nodeDiag(node))
         speak(label)
     }
 
@@ -310,8 +322,16 @@ class ReaderService : AccessibilityService() {
         val dialog = node != null && looksLikeDialog(node, 0)
         val body = if (dialog) dialogBody(node, title) else null
 
-        val text = firstNonBlank(body, title) ?: return
+        val text = firstNonBlank(body, title) ?: run {
+            DiagnosticLog.detailed(
+                "windowStateChanged empty pkg=${event.packageName ?: "?"} win=${event.windowId} hasRoot=${node != null}",
+            )
+            return
+        }
         Log.i(TAG, "event windowStateChanged [" + (node?.let { classNameOf(it) } ?: "none") + "] -> " + text)
+        DiagnosticLog.info(
+            "window pkg=${event.packageName ?: "?"} win=${event.windowId} dialog=$dialog cls=${node?.let { classNameOf(it) } ?: "none"}",
+        )
         speak(text)
     }
 
@@ -324,9 +344,11 @@ class ReaderService : AccessibilityService() {
     override fun onGesture(gestureId: Int): Boolean {
         if (gestureId < 0) return false
         Log.i(TAG, "gesture id=" + gestureId)
+        DiagnosticLog.detailed("system gesture id=" + gestureId)
         val handled = gestures?.onSystemGesture(gestureId) ?: false
         if (!handled) {
             Log.i(TAG, "gesture id=" + gestureId + " passed to system")
+            DiagnosticLog.info("system gesture id=" + gestureId + " passed to system")
         }
         return handled
     }
@@ -1046,6 +1068,7 @@ class ReaderService : AccessibilityService() {
             false
         }
         Log.i(TAG, "move forward=" + forward + " [" + classNameOf(target) + "] -> " + label + " focus=" + moved)
+        DiagnosticLog.detailed("moveFocus forward=$forward ${targetIndex + 1}/${items.size} focus=$moved ${nodeDiag(target)}")
         if (!moved) {
             speak(label)
         }
@@ -1548,6 +1571,27 @@ class ReaderService : AccessibilityService() {
 
     private fun classNameOf(node: AccessibilityNodeInfo): String =
         node.className?.toString()?.substringAfterLast('.') ?: "none"
+
+    /** Compact, privacy-safe node metadata for verbose diagnostic logs (no screen/password text). */
+    private fun nodeDiag(node: AccessibilityNodeInfo): String {
+        val pkg = node.packageName?.toString() ?: "?"
+        val cls = classNameOf(node)
+        val id = node.viewIdResourceName?.substringAfterLast('/') ?: ""
+        val flags = buildString {
+            if (node.isClickable) append('C')
+            if (node.isLongClickable) append('L')
+            if (node.isFocusable) append('F')
+            if (node.isScrollable) append('S')
+            if (node.isCheckable) append('K')
+            if (node.isEditable) append('E')
+            if (node.isPassword) append('P')
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && node.isHeading) append('H')
+            if (node.rangeInfo != null) append('R')
+        }
+        return "pkg=$pkg cls=$cls" +
+            (if (id.isNotEmpty()) " id=$id" else "") +
+            " flags=[$flags] gran=${node.movementGranularities} children=${node.childCount}"
+    }
 
     private fun sourceOf(event: AccessibilityEvent): AccessibilityNodeInfo? = try {
         event.source

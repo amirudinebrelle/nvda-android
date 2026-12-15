@@ -155,4 +155,15 @@
     <string name="nvda_store_search">بحث</string>
     <string name="nvda_store_close">إغلاق</string>
 
+    <!-- Privacy and Security panel: tiered diagnostic logging controls -->
+    <string name="nvda_privacy_description">لا تُسجَّل كلمات المرور أو ما تكتبه على لوحة المفاتيح أبداً في أي مستوى. اختر «مفصّل» عند الحاجة لتتبّع الأعطال ومشاركة التقرير الكامل.</string>
+    <string name="nvda_privacy_logging_level">مستوى سجل التشخيص</string>
+    <string name="nvda_privacy_level_minimal">الحد الأدنى (افتراضي)</string>
+    <string name="nvda_privacy_level_info">متوسط (الأحداث والأوامر)</string>
+    <string name="nvda_privacy_level_detailed">مفصّل (لتشخيص الأعطال)</string>
+    <string name="nvda_privacy_save_report">حفظ التقرير الكامل في التنزيلات</string>
+    <string name="nvda_privacy_report_saved">تم حفظ التقرير: %1$s</string>
+    <string name="nvda_privacy_clear_log">مسح السجل الحالي</string>
+    <string name="nvda_privacy_log_cleared">تم مسح السجل الحالي</string>
+
 </resources>

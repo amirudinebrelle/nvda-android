@@ -232,52 +232,11 @@ object KeyboardPanel {
         }
     }
 
-    /**
-     * A button that shows its choice and opens a single-choice dialog.
-     *
-     * The dialog is built from the current index on every tap, so reopening it always marks
-     * the value that is really in the draft. The label stays exactly as the translation
-     * package gives it, with the value after it.
-     */
     private fun choiceRow(
         context: Context,
         label: String,
         options: List<Pair<String, String>>,
         current: String,
         onChoose: (String) -> Unit,
-    ): Button {
-        val values = options.map { it.first }
-        val names = options.map { it.second }
-        var selected = values.indexOf(current)
-        val button = SettingsControls.actionButton(context, label) {}
-        fun show() {
-            if (selected in names.indices) {
-                button.text = rowText(label, names[selected])
-                button.contentDescription = button.text
-            } else {
-                button.text = label
-                button.contentDescription = label
-            }
-            button.isEnabled = names.isNotEmpty()
-        }
-        show()
-        button.setOnClickListener {
-            if (names.isEmpty()) return@setOnClickListener
-            AlertDialog.Builder(context)
-                .setTitle(label)
-                .setSingleChoiceItems(names.toTypedArray(), selected) { dialog, which ->
-                    selected = which
-                    show()
-                    onChoose(values[which])
-                    dialog.dismiss()
-                }
-                .setNegativeButton(R.string.settings_cancel, null)
-                .show()
-        }
-        return button
-    }
-
-    /** The row text: the label exactly as the translation package gives it, then its value. */
-    private fun rowText(label: String, value: String): String =
-        if (label.trimEnd().endsWith(":")) label + " " + value else label + ": " + value
+    ): Button = SettingsControls.namedChoiceRow(context, label, options, current, onChoose)
 }

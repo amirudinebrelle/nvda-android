@@ -202,6 +202,7 @@ class NvdaSettingsActivity : AppCompatActivity() {
         } else {
             val panel = when (category.panel) {
                 PanelKind.SPEECH -> SpeechPanel.createView(this, draft)
+                PanelKind.PRIVACY -> PrivacyPanel.createView(this, draft)
                 PanelKind.KEYBOARD -> KeyboardPanel.createView(this, draft)
                 PanelKind.NONE -> null
             }

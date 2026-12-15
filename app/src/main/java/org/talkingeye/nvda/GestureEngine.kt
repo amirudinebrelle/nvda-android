@@ -69,10 +69,18 @@ internal class GestureEngine(
                 // that does not would leave the gesture dead, so we recognise it from the raw path
                 // too. The debounce keeps the two paths from firing it twice.
                 if (maxPointers == 3 && duration <= TAP_MS && travel <= TAP_SLOP_PX) {
+                    DiagnosticLog.detailed("raw touch 3finger tap dur=$duration travel=${travel.toInt()}")
                     return fire("3finger_1tap")
                 }
-                if (maxPointers != 1) return false
-                val name = twoDirectionGesture(duration) ?: return false
+                if (maxPointers != 1) {
+                    DiagnosticLog.detailed("raw touch ignored maxPointers=$maxPointers dur=$duration")
+                    return false
+                }
+                val name = twoDirectionGesture(duration) ?: run {
+                    DiagnosticLog.detailed("raw touch no 2dir match dur=$duration travel=${travel.toInt()}")
+                    return false
+                }
+                DiagnosticLog.detailed("raw touch matched $name dur=$duration")
                 return fire(name)
             }
             MotionEvent.ACTION_CANCEL -> {

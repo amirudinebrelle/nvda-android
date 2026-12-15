@@ -18,6 +18,7 @@ enum class CategoryStatus {
 enum class PanelKind {
     NONE,
     SPEECH,
+    PRIVACY,
     KEYBOARD,
 }
 
@@ -88,9 +89,9 @@ object SettingsCatalog {
             "privacy_security",
             R.string.nvda_category_privacy_security,
             "Privacy and Security",
-            CategoryStatus.NOT_PORTED,
-            R.string.nvda_reason_privacy_security,
-            PanelKind.NONE,
+            CategoryStatus.PORTED,
+            null,
+            PanelKind.PRIVACY,
         ),
         SettingsCategory(
             "vision",

@@ -24,7 +24,7 @@ CATEGORIES = [
 	("speech", "Speech", True, ""),
 	("braille", "Braille", False, "لم يُنقل بعد: لا إخراج برايل ولا إدخال برايل في هذا المنفذ."),
 	("audio", "Audio", False, "لم يُنقل بعد: لا خفض لأصوات التطبيقات ولا تقسيم للصوت ولا اختيار لجهاز الخروج."),
-	("privacy", "Privacy and Security", False, "لم يُنقل بعد: لا إحصاءات استخدام ولا إعدادات خصوصية في هذا المنفذ."),
+	("privacy", "Privacy and Security", True, ""),
 	("vision", "Vision", False, "لم يُنقل بعد: لا تمييز بصري ولا ستارة شاشة."),
 	("magnifier", "Magnifier", False, "لم يُنقل بعد: التكبير غير منقول إلى هذا المنفذ."),
 	("keyboard", "Keyboard", True, ""),
@@ -88,8 +88,13 @@ KEYBOARD_CONTROLS = [
 	("multiPressTimeout", "slider", "Multiple key press timeout", "multiPressTimeout", False),
 ]
 
+PRIVACY_CONTROLS = [
+	("diagnosticLogLevel", "combo", "Logging level", "diagnosticLogLevel", True),
+]
+
 PANELS = {
 	"speech": SPEECH_CONTROLS,
+	"privacy": PRIVACY_CONTROLS,
 	"keyboard": KEYBOARD_CONTROLS,
 }
 
@@ -184,6 +189,7 @@ _SNAPSHOT_KEYS = (
 	"echoWords",
 	"cldrData",
 	"modernRegex",
+	"diagnosticLogLevel",
 	"synth",
 	"voice",
 )

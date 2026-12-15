@@ -19,12 +19,25 @@ import java.util.Locale
 
 object DiagnosticLog {
 
-    private const val MAX_LINES = 3000
+    private const val MAX_LINES = 8000
     private const val MAX_EXIT_REASONS = 8
     private const val MAX_HISTORY_CHARS = 20000
-    private const val MAX_LOGCAT_LINES = 400
+    private const val MAX_LOGCAT_LINES = 600
     private const val MAX_LOGCAT_LINE_CHARS = 600
     private const val CRASH_HISTORY_FILE = "crash_history.txt"
+    private const val PREFS_FILE = "diagnostics"
+    private const val KEY_LOG_LEVEL = "log_level"
+
+    enum class LogLevel(val key: String) {
+        MINIMAL("minimal"),
+        INFO("info"),
+        DETAILED("detailed");
+
+        companion object {
+            fun fromKey(raw: String?): LogLevel =
+                values().firstOrNull { it.key == raw?.trim()?.lowercase(Locale.US) } ?: MINIMAL
+        }
+    }
 
     // The log also lives in a file, because a blind user cannot be asked to save a report before
     // closing the app: the phone keeps the file and the last run for him, at a fixed path.
@@ -38,6 +51,9 @@ object DiagnosticLog {
     @Volatile
     private var writer: BufferedWriter? = null
 
+    @Volatile
+    private var currentLevel: LogLevel = LogLevel.MINIMAL
+
     private val lock = Any()
     private val lines = ArrayDeque<String>()
     private val lineFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
@@ -48,10 +64,14 @@ object DiagnosticLog {
      * fault and the run before it are both on the phone after a restart.
      */
     fun attach(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        currentLevel = LogLevel.fromKey(
+            ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getString(KEY_LOG_LEVEL, null),
+        )
         if (writer != null) {
             return
         }
-        appContext = context.applicationContext
         try {
             val file = logFile(context)
             file.parentFile?.mkdirs()
@@ -117,6 +137,103 @@ object DiagnosticLog {
      * through MediaStore; older versions take a plain file. The copy is refreshed every few lines,
      * so the newest lines are there even if the app is killed without a clean close.
      */
+    /** Persist and apply the active diagnostic logging level without requiring a restart. */
+    @JvmStatic
+    fun setLevel(levelKey: String) {
+        val parsed = LogLevel.fromKey(levelKey)
+        currentLevel = parsed
+        appContext?.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+            ?.edit()
+            ?.putString(KEY_LOG_LEVEL, parsed.key)
+            ?.apply()
+        add("diagnostic log level -> " + parsed.key)
+    }
+
+    fun setLevel(context: Context, levelKey: String) {
+        if (appContext == null) appContext = context.applicationContext
+        setLevel(levelKey)
+    }
+
+    @JvmStatic
+    fun getLevelKey(): String {
+        val ctx = appContext
+        if (ctx != null) {
+            currentLevel = LogLevel.fromKey(
+                ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                    .getString(KEY_LOG_LEVEL, currentLevel.key),
+            )
+        }
+        return currentLevel.key
+    }
+
+    fun getLevelKey(context: Context): String {
+        if (appContext == null) appContext = context.applicationContext
+        return getLevelKey()
+    }
+
+    fun isInfoEnabled(): Boolean = currentLevel.ordinal >= LogLevel.INFO.ordinal
+
+    fun isDetailedEnabled(): Boolean = currentLevel.ordinal >= LogLevel.DETAILED.ordinal
+
+    @JvmStatic
+    fun info(line: String) {
+        if (isInfoEnabled()) add(line)
+    }
+
+    @JvmStatic
+    fun detailed(line: String) {
+        if (isDetailedEnabled()) add("[detail] " + line)
+    }
+
+    /** Export any plain-text diagnostic body to the Downloads/TalkingEye folder. */
+    private fun writeDownloadsText(context: Context, fileName: String, body: String): String {
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + LOG_DIR)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri, "wt")?.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                }
+                File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    LOG_DIR + "/" + fileName,
+                ).absolutePath
+            } else {
+                val hasPermission = context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                    PackageManager.PERMISSION_GRANTED
+                val target = if (hasPermission) {
+                    File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        LOG_DIR + "/" + fileName,
+                    )
+                } else {
+                    File(
+                        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+                        "$LOG_DIR/$fileName",
+                    )
+                }
+                target.parentFile?.mkdirs()
+                target.writeText(body)
+                target.absolutePath
+            }
+        } catch (problem: Throwable) {
+            "تعذّر تصدير السجل: " + problem.javaClass.simpleName
+        }
+    }
+
+    /** Save the full diagnostic report (exit reasons, crashes, logcat, app log) to Downloads. */
+    fun saveReportToDownloads(context: Context): String {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val fileName = "talking-eye-nvda-report-$stamp.txt"
+        val report = buildReport(context)
+        return writeDownloadsText(context, fileName, report)
+    }
+
     /** Copy the log to the Download folder only when the user asks for it, and say what it holds. */
     fun exportToDownloads(context: Context): String {
         return try {
@@ -124,33 +241,9 @@ object DiagnosticLog {
             if (!source.exists()) {
                 "لا يوجد سجل بعد"
             } else {
-                val header = "# سجل Talking Eye. قد يحتوي أسماء التطبيقات والملفات التي فُتحت، ورسائل الخطأ.\n" +
-                    "# لا يحتوي النص المقروء من الشاشة ولا ما تكتبه.\n"
-                val body = header + source.readText()
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, LOG_FILE)
-                        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + LOG_DIR)
-                    }
-                    val resolver = context.contentResolver
-                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    if (uri != null) {
-                        resolver.openOutputStream(uri, "wt")?.use { it.write(body.toByteArray()) }
-                    }
-                    downloadCopy().absolutePath
-                } else {
-                    val hasPermission = context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                        PackageManager.PERMISSION_GRANTED
-                    val target = if (hasPermission) {
-                        downloadCopy()
-                    } else {
-                        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "$LOG_DIR/$LOG_FILE")
-                    }
-                    target.parentFile?.mkdirs()
-                    target.writeText(body)
-                    target.absolutePath
-                }
+                val header = "# سجل Talking Eye (مستوى: ${currentLevel.key}). قد يحتوي أسماء التطبيقات والملفات التي فُتحت، ورسائل الخطأ.\n" +
+                    "# لا يحتوي النص المقروء الحساس أو كلمات المرور أو ما تكتبه على لوحة المفاتيح.\n"
+                writeDownloadsText(context, LOG_FILE, header + source.readText())
             }
         } catch (problem: Throwable) {
             "تعذّر تصدير السجل"
@@ -177,6 +270,27 @@ object DiagnosticLog {
         }
     }
 
+    /** Clear in-memory lines and reset the active log file cleanly for a fresh diagnostic capture. */
+    fun clearAll(context: Context) {
+        synchronized(lock) {
+            lines.clear()
+            try {
+                writer?.close()
+            } catch (_: Throwable) {
+            }
+            writer = null
+            try {
+                val file = logFile(context)
+                if (file.exists()) file.delete()
+                file.parentFile?.mkdirs()
+                writer = BufferedWriter(OutputStreamWriter(FileOutputStream(file, true), "UTF-8"))
+                writer?.write("---- log cleared " + reportFormat.format(Date()) + " level=" + currentLevel.key + " ----\n")
+                writer?.flush()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun rememberCrash(context: Context, details: String) {
         try {
             val stamp = synchronized(lock) { reportFormat.format(Date()) }
@@ -196,6 +310,7 @@ object DiagnosticLog {
 
         synchronized(lock) {
             builder.append("created=").append(reportFormat.format(Date())).append('\n')
+            builder.append("logLevel=").append(currentLevel.key).append('\n')
             builder.append("device=").append(Build.MANUFACTURER).append(' ')
                 .append(Build.MODEL).append('\n')
             builder.append("android=").append(Build.VERSION.RELEASE)
