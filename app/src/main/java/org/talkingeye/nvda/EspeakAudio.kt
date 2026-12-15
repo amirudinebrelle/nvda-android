@@ -86,12 +86,12 @@ object EspeakAudio {
             lastError = "unsupported format, minBuffer=$minBuffer"
             return false
         }
-        // Two minimum buffers: enough slack that a slow frame does not underrun the speaker.
-        val bufferBytes = maxOf(minBuffer * 2, sampleRate / 1000 * 120 * bytesPerFrame)
+        // Low-latency speech buffer (~40ms target, floored at minBuffer) to avoid 300ms startup lag.
+        val bufferBytes = maxOf(minBuffer, sampleRate / 1000 * 40 * bytesPerFrame)
 
         var built: AudioTrack? = null
         for (attempt in 0 until 2) {
-            val size = if (attempt == 0) bufferBytes else bufferBytes * 2
+            val size = if (attempt == 0) bufferBytes else maxOf(minBuffer * 2, bufferBytes * 2)
             val candidate =
                 try {
                     AudioTrack.Builder()
@@ -108,6 +108,7 @@ object EspeakAudio {
                                 .setChannelMask(channelMask)
                                 .build(),
                         )
+                        .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                         .setBufferSizeInBytes(size)
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .build()

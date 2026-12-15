@@ -389,7 +389,7 @@ def initialize(indexCallback=None):
 		)
 	sampleRate = espeakDLL.espeak_Initialize(
 		AUDIO_OUTPUT_SYNCHRONOUS,
-		300,
+		40,
 		os.fsencode(eSpeakPath),
 		# #10607: ensure espeak does not exit NVDA's process on errors such as the espeak path being invalid.
 		espeakINITIALIZE_DONT_EXIT,
