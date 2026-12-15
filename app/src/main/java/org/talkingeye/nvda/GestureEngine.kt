@@ -104,7 +104,7 @@ internal class GestureEngine(
                 gestureId == "double_tap" ||
                 gestureId == "double_tap_hold"
             DiagnosticLog.add(
-                "gesture " + GestureCatalog.gestureTitle(gestureId) + ": unassigned, passed to system=" + passToSystem,
+                "gesture " + GestureCatalog.gestureTitle(gestureId, service) + ": unassigned, passed to system=" + passToSystem,
             )
             return !passToSystem
         }
@@ -115,7 +115,7 @@ internal class GestureEngine(
         lastFired[gestureId] = now
         val done = perform(commandId)
         DiagnosticLog.add(
-            "gesture " + GestureCatalog.gestureTitle(gestureId) + " -> " + commandId + " done=" + done,
+            "gesture " + GestureCatalog.gestureTitle(gestureId, service) + " -> " + commandId + " done=" + done,
         )
         return done
     }

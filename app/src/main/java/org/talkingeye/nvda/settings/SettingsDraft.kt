@@ -152,6 +152,8 @@ class SettingsDraft private constructor(
             "variants",
             "speechModes",
             "dictionaries",
+            "availableLanguages",
+            "effectiveLanguage",
         )
 
         private val WRITE_FIRST = listOf("synth", "voice", "variant")

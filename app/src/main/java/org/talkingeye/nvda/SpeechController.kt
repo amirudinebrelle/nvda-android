@@ -44,6 +44,9 @@ class SpeechController(appContext: Context) {
     @Volatile
     private var released = false
 
+    @Volatile
+    private var activeSpeak = false
+
     private val pending = ArrayDeque<Utterance>()
     private val pendingLock = Any()
 
@@ -53,21 +56,25 @@ class SpeechController(appContext: Context) {
         }
 
         override fun onDone(utteranceId: String?) {
+            activeSpeak = false
             notifyPythonDone(utteranceId.orEmpty())
         }
 
         override fun onStop(utteranceId: String?, interrupted: Boolean) {
+            activeSpeak = false
             notifyPythonDone(utteranceId.orEmpty())
         }
 
         @Suppress("DEPRECATION")
         override fun onError(utteranceId: String?) {
+            activeSpeak = false
             DiagnosticLog.add("SPEECH onError id=$utteranceId")
             notifyPythonDone(utteranceId.orEmpty())
             requestRecovery()
         }
 
         override fun onError(utteranceId: String?, errorCode: Int) {
+            activeSpeak = false
             DiagnosticLog.add("SPEECH onError id=$utteranceId code=$errorCode")
             notifyPythonDone(utteranceId.orEmpty())
             requestRecovery()
@@ -123,7 +130,7 @@ class SpeechController(appContext: Context) {
             } else {
                 recovering = false
                 if (DIAGNOSTICS_ENABLED) {
-                    showDiagnostic("فشل تهيئة محرك النطق: status=$status")
+                    showDiagnostic("Speech engine init failed: status=$status")
                 }
                 mainHandler.postDelayed({
                     if (generation == initGeneration && !released) recover()
@@ -140,7 +147,7 @@ class SpeechController(appContext: Context) {
         Log.i(TAG, "installed engines:\n$engineSummary")
 
         if (DIAGNOSTICS_ENABLED) {
-            showDiagnostic("الافتراضي: $defaultEngine\n\nكل المحركات المثبّتة:\n$engineSummary")
+            showDiagnostic("Default: $defaultEngine\n\nInstalled engines:\n$engineSummary")
         }
 
         configureVoice()
@@ -218,11 +225,13 @@ class SpeechController(appContext: Context) {
             )
         }
 
-        val candidates = arrayOf(
-            Locale("ar"),
+        val preferred = LocaleHelper.toLocale(context)
+        val candidates = listOf(
+            preferred,
+            Locale.ENGLISH,
             Locale.getDefault(),
-            Locale.ENGLISH
-        )
+            Locale("ar"),
+        ).distinctBy { it.toLanguageTag() }
 
         for (locale in candidates) {
             val result = engine.setLanguage(locale)
@@ -239,6 +248,24 @@ class SpeechController(appContext: Context) {
 
         speaksArabic = false
         Log.w(TAG, "no candidate language available on this device")
+    }
+
+    /** Switch Android TTS voice language when NVDA language setting changes. */
+    fun updateLanguage(nvdaLang: String) {
+        val engine = tts ?: return
+        val preferred = LocaleHelper.toLocale(context, nvdaLang)
+        mainHandler.post {
+            val result = engine.setLanguage(preferred)
+            val available = result == TextToSpeech.LANG_AVAILABLE ||
+                result == TextToSpeech.LANG_COUNTRY_AVAILABLE ||
+                result == TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE
+            if (available) {
+                speaksArabic = preferred.language == "ar"
+                Log.i(TAG, "TTS language updated: ${preferred.toLanguageTag()}")
+            } else {
+                configureVoice()
+            }
+        }
     }
 
     fun speak(text: String, flush: Boolean = true, utteranceId: String = newUtteranceId()) {
@@ -266,9 +293,11 @@ class SpeechController(appContext: Context) {
         }
 
         DiagnosticLog.detailed("SPEECH speak id=$utteranceId len=${text.length} flush=$flush")
+        activeSpeak = true
         val result = engine.speak(text, queueMode, null, utteranceId)
 
         if (result == TextToSpeech.ERROR) {
+            activeSpeak = false
             DiagnosticLog.add("SPEECH speak() returned ERROR id=$utteranceId")
             synchronized(pendingLock) {
                 pending.addFirst(Utterance(text, flush, utteranceId))
@@ -329,18 +358,21 @@ class SpeechController(appContext: Context) {
     }
 
     fun speakStarted() {
-        speak(if (speaksArabic) STARTED_AR else STARTED_EN)
+        speak(if (LocaleHelper.isArabic(context)) STARTED_AR else STARTED_EN)
     }
 
     fun speakStopped() {
-        speak(if (speaksArabic) STOPPED_AR else STOPPED_EN)
+        speak(if (LocaleHelper.isArabic(context)) STOPPED_AR else STOPPED_EN)
     }
 
     fun stop() {
         synchronized(pendingLock) {
             pending.clear()
         }
-        tts?.stop()
+        if (activeSpeak) {
+            activeSpeak = false
+            tts?.stop()
+        }
     }
 
     /**

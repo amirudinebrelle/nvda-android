@@ -120,7 +120,8 @@ internal class SettingsRing(
                 val current = values.optBoolean(name, false)
                 write(name, !current)
                 Log.i("TalkingEye", "ring speech " + name + "=" + !current)
-                speak(label(name) + ": " + if (!current) ON else OFF)
+                val stateLabel = l10n().getString(if (!current) R.string.reader_on else R.string.reader_off)
+                speak(label(name) + ": " + stateLabel)
             }
         }
     }
@@ -147,7 +148,7 @@ internal class SettingsRing(
             "speechMode" -> speechModeLabel(values, values.optString("speechMode", ""))
             "symbolLevel" -> symbolLevelLabel(values.optInt("symbolLevel", 0))
             "spelling", "rateBoost", "autoLanguage", "autoDialect" ->
-                if (values.optBoolean(currentId, false)) ON else OFF
+                l10n().getString(if (values.optBoolean(currentId, false)) R.string.reader_on else R.string.reader_off)
             else -> values.optInt(currentId, 50).toString()
         }
         speak(label(currentId) + ": " + shown)
@@ -200,7 +201,9 @@ internal class SettingsRing(
 
     private fun module() = Python.getInstance().getModule("reader")
 
-    private fun label(name: String): String = context.getString(
+    private fun l10n(): Context = LocaleHelper.localizedContext(context)
+
+    private fun label(name: String): String = l10n().getString(
         when (name) {
             MODE_DEFAULT -> R.string.ring_mode_default
             MODE_ADJUST -> R.string.ring_mode_adjust
@@ -227,7 +230,7 @@ internal class SettingsRing(
         },
     )
 
-    private fun symbolLevelLabel(position: Int): String = context.getString(
+    private fun symbolLevelLabel(position: Int): String = l10n().getString(
         when (position.coerceIn(0, 3)) {
             0 -> R.string.settings_symbol_none
             1 -> R.string.settings_symbol_some
@@ -238,8 +241,6 @@ internal class SettingsRing(
 
     companion object {
         private const val STEP = 5
-        private const val ON = "مُفعَّلة"
-        private const val OFF = "متوقفة"
         private const val MODE_DEFAULT = "default"
         private const val MODE_ADJUST = "adjust"
 

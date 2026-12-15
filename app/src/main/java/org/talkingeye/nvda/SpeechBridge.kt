@@ -40,5 +40,10 @@ object SpeechBridge {
     }
 
     @JvmStatic
+    fun setLanguage(tag: String) {
+        controller?.updateLanguage(tag)
+    }
+
+    @JvmStatic
     fun isAttached(): Boolean = controller != null
 }

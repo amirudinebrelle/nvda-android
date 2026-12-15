@@ -540,7 +540,7 @@ class SettingsActivity : AppCompatActivity() {
             R.string.settings_install_details,
             shownSummary,
             name,
-            version.ifBlank { "؟" },
+            version.ifBlank { "?" },
             description.ifBlank { "—" },
             author.ifBlank { "—" },
         )
@@ -599,8 +599,9 @@ class SettingsActivity : AppCompatActivity() {
         if (menuPath.isNotEmpty()) {
             column.addView(
                 Button(this).apply {
-                    text = "رجوع"
-                    contentDescription = "رجوع"
+                    val backLabel = getString(R.string.settings_back)
+                    text = backLabel
+                    contentDescription = backLabel
                     setOnClickListener {
                         menuPath.removeAt(menuPath.size - 1)
                         rebuild()
@@ -634,8 +635,9 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 column.addView(
                     Button(this).apply {
-                        text = title + "، قائمة فرعية"
-                        contentDescription = title + "، قائمة فرعية"
+                        val subLabel = getString(R.string.settings_submenu, title)
+                        text = subLabel
+                        contentDescription = subLabel
                         setOnClickListener {
                             menuPath.add(id)
                             rebuild()
@@ -644,18 +646,24 @@ class SettingsActivity : AppCompatActivity() {
                 )
                 continue
             }
-            val sentence = if (kind == "unavailable") title + ": غير متاحة، " + reason else title
+            val sentence = if (kind == "unavailable") {
+                getString(R.string.settings_unavailable_item, title, reason)
+            } else {
+                title
+            }
             column.addView(
                 Button(this).apply {
                     text = sentence
                     contentDescription = sentence
-                    isEnabled = kind != "unavailable"
+                    // Keep unported NVDA menu items clickable so tapping speaks their status/reason
+                    // instead of appearing unresponsive under Touch Exploration.
+                    isEnabled = true
                     setOnClickListener {
                         when (kind) {
                             "section" -> openSection(target)
                             "command" -> runCommand(target)
                             "info" -> say(runModule("get_about"))
-                            else -> say(reason)
+                            else -> say(sentence)
                         }
                     }
                 },
@@ -687,8 +695,9 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(android.content.Intent(this, org.talkingeye.nvda.settings.PreferencesScreen::class.java))
                 return
             }
-            "settings_speech", "settings_privacy", "settings_keyboard" -> {
+            "settings_general", "settings_speech", "settings_privacy", "settings_keyboard" -> {
                 val category = when (section) {
+                    "settings_general" -> "general"
                     "settings_speech" -> "speech"
                     "settings_privacy" -> "privacy_security"
                     else -> "keyboard"
@@ -746,17 +755,18 @@ class SettingsActivity : AppCompatActivity() {
                 group = gesture.group
                 column.addView(
                     TextView(this).apply {
-                        text = GestureCatalog.groups.getOrElse(group) { "" }
+                        text = GestureCatalog.groups(this@SettingsActivity).getOrElse(group) { "" }
                         textSize = 18f
                     },
                 )
             }
-            val reason = GestureSupport.gestureReason(gesture, sdk)
+            val reason = GestureSupport.gestureReason(gesture, sdk, this)
             val assigned = commandLabel(commands, GesturePrefs.commandFor(this, gesture.id))
+            val title = gesture.title(this)
             val sentence = if (reason != null) {
-                gesture.title + ": غير متاحة، " + reason
+                getString(R.string.settings_unavailable_item, title, reason)
             } else {
-                gesture.title + ": " + if (assigned.isEmpty()) {
+                title + ": " + if (assigned.isEmpty()) {
                     getString(R.string.settings_gesture_unassigned)
                 } else {
                     assigned
@@ -944,7 +954,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun showVolume(value: Int) {
         val text = getString(R.string.settings_rate_value, value)
         volumeLabel.text = getString(R.string.settings_volume) + ": " + text
-        volumeBar.contentDescription = getString(R.string.settings_volume) + "، " + text
+        volumeBar.contentDescription = getString(R.string.settings_volume) + getString(R.string.reader_separator) + text
     }
 
     private fun chooseSynth() {
@@ -1010,14 +1020,14 @@ class SettingsActivity : AppCompatActivity() {
     private fun showInflection(value: Int) {
         val text = getString(R.string.settings_rate_value, value)
         inflectionLabel.text = getString(R.string.settings_inflection) + ": " + text
-        inflectionBar.contentDescription = getString(R.string.settings_inflection) + "، " + text
+        inflectionBar.contentDescription = getString(R.string.settings_inflection) + getString(R.string.reader_separator) + text
     }
 
     private fun showCapPitch(position: Int) {
         val percent = position * 2 - 100
         val text = getString(R.string.settings_rate_value, percent)
         capPitchLabel.text = getString(R.string.settings_cap_pitch) + ": " + text
-        capPitchBar.contentDescription = getString(R.string.settings_cap_pitch) + "، " + text
+        capPitchBar.contentDescription = getString(R.string.settings_cap_pitch) + getString(R.string.reader_separator) + text
     }
 
     private fun chooseVariant() {
@@ -1115,13 +1125,13 @@ class SettingsActivity : AppCompatActivity() {
     private fun showRate(value: Int) {
         val text = getString(R.string.settings_rate_value, value)
         rateLabel.text = getString(R.string.settings_rate) + ": " + text
-        rateBar.contentDescription = getString(R.string.settings_rate) + "، " + text
+        rateBar.contentDescription = getString(R.string.settings_rate) + getString(R.string.reader_separator) + text
     }
 
     private fun showPitch(value: Int) {
         val text = getString(R.string.settings_rate_value, value)
         pitchLabel.text = getString(R.string.settings_pitch) + ": " + text
-        pitchBar.contentDescription = getString(R.string.settings_pitch) + "، " + text
+        pitchBar.contentDescription = getString(R.string.settings_pitch) + getString(R.string.reader_separator) + text
     }
 
     private fun showSymbolLevel(value: Int) {

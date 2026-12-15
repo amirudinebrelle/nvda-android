@@ -15,6 +15,7 @@ import json
 import traceback
 
 import _diag
+import _l10n
 
 MODES = ("object", "document", "screen")
 """NVDA's review modes, in its own order."""
@@ -39,7 +40,7 @@ def set_content(items, reset=False):
 		pieces = items if isinstance(items, (list, tuple)) else json.loads(items)
 	except Exception:
 		_diag.log("review: unreadable content: " + traceback.format_exc())
-		return "المحتوى غير صالح"
+		return _l10n.tr("Invalid review content", "المحتوى غير صالح")
 	new_pieces = [str(piece) for piece in pieces]
 	if not reset and new_pieces == _pieces:
 		_clamp()
@@ -70,7 +71,7 @@ def set_mode(mode):
 	global _mode
 	name = str(mode)
 	if name not in MODES:
-		return "وضع مراجعة غير معروف: " + name
+		return _l10n.tr("Unknown review mode: ", "وضع مراجعة غير معروف: ") + name
 	_mode = name
 	return "ok"
 
@@ -193,9 +194,9 @@ def move(unit, forward=True):
 	global _piece, _offset, _last_report
 	unit = str(unit)
 	if unit not in UNITS:
-		return "وحدة مراجعة غير معروفة: " + unit
+		return _l10n.tr("Unknown review unit: ", "وحدة مراجعة غير معروفة: ") + unit
 	if not _pieces:
-		return "لا يوجد نص للمراجعة"
+		return _l10n.tr("No text to review", "لا يوجد نص للمراجعة")
 	_clamp()
 	text = _current_piece()
 
@@ -275,7 +276,7 @@ def report(unit="character"):
 	"""What the review cursor is on, at the given unit, the way NVDA reports it."""
 	global _last_report
 	if not _pieces:
-		return "لا يوجد نص للمراجعة"
+		return _l10n.tr("No text to review", "لا يوجد نص للمراجعة")
 	_clamp()
 	text = _current_piece()
 	unit = str(unit)

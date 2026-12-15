@@ -16,31 +16,90 @@ import json
 import traceback
 
 import _diag
+import _l10n
 
-# id, the English label NVDA shows (the msgid), and whether this port has the panel.
-# The order is NVDA's, from the user guide's settings chapter.
+# id, the English label NVDA shows (the msgid), whether this port has the panel,
+# and (en_reason, ar_reason) for unported categories.
 CATEGORIES = [
-	("general", "General", False, "لم يُنقل بعد: إعدادات NVDA العامة (اللغة، حفظ الإعدادات عند الخروج، فحص التحديثات)."),
-	("speech", "Speech", True, ""),
-	("braille", "Braille", False, "لم يُنقل بعد: لا إخراج برايل ولا إدخال برايل في هذا المنفذ."),
-	("audio", "Audio", False, "لم يُنقل بعد: لا خفض لأصوات التطبيقات ولا تقسيم للصوت ولا اختيار لجهاز الخروج."),
-	("privacy", "Privacy and Security", True, ""),
-	("vision", "Vision", False, "لم يُنقل بعد: لا تمييز بصري ولا ستارة شاشة."),
-	("magnifier", "Magnifier", False, "لم يُنقل بعد: التكبير غير منقول إلى هذا المنفذ."),
-	("keyboard", "Keyboard", True, ""),
-	("mouse", "Mouse", False, "لا ينطبق: لا فأرة في أندرويد."),
-	("touch", "Touch Interaction", False, "لم يُنقل بعد: أوضاع اللمس الأربعة في NVDA غير منقولة، واللمس هنا يعالجه أندرويد."),
-	("review", "Review Cursor", False, "لم يُنقل بعد: مؤشر الاستعراض نفسه غير منقول."),
-	("object", "Object Presentation", False, "لم يُنقل بعد: ما ينطقه NVDA عن الأدوار والحالات يُبنى هنا في Kotlin لا في إعدادات NVDA."),
-	("input", "Input Composition", False, "لا ينطبق: خاص بكتابة الأحرف الآسيوية على ويندوز."),
-	("browse", "Browse Mode", False, "لم يُنقل بعد: نمط التصفح والتنقل في الويب غير منقولين."),
-	("formatting", "Document Formatting", False, "لم يُنقل بعد: الإعلان عن التنسيق يحتاج نموذج مستند غير موجود."),
-	("navigation", "Document Navigation", False, "لم يُنقل بعد: يحتاج نموذج مستند غير موجود."),
-	("math", "Math Settings", False, "لم يُنقل بعد: قراءة المحتوى الرياضي غير منقولة."),
-	("addonStore", "Add-on Store", False, "لم يُنقل بعد: المتجر عندنا يقرأ القناة الثابتة فقط، بلا إعدادات قناة أو إشعارات تحديث."),
-	("remote", "Remote Access", False, "لم يُنقل بعد: الوصول عن بعد غير منقول."),
-	("ocr", "Windows OCR", False, "لا ينطبق: التعرّف الضوئي هنا خاص بويندوز."),
-	("advanced", "Advanced", False, "لم يُنقل بعد: الإعدادات المتقدمة في NVDA تخصّ التصحيح والتجارب."),
+	("general", "General", True, ("", "")),
+	("speech", "Speech", True, ("", "")),
+	("braille", "Braille", False, (
+		"Not ported yet: no braille output or braille input yet.",
+		"لم يُنقل بعد: لا إخراج برايل ولا إدخال برايل في هذا المنفذ.",
+	)),
+	("audio", "Audio", False, (
+		"Not ported yet: audio ducking, audio split, and output device selection.",
+		"لم يُنقل بعد: لا خفض لأصوات التطبيقات ولا تقسيم للصوت ولا اختيار لجهاز الخروج.",
+	)),
+	("privacy", "Privacy and Security", True, ("", "")),
+	("vision", "Vision", False, (
+		"Not ported yet: visual highlighting and screen curtain.",
+		"لم يُنقل بعد: لا تمييز بصري ولا ستارة شاشة.",
+	)),
+	("magnifier", "Magnifier", False, (
+		"Not ported yet: screen magnification is not ported.",
+		"لم يُنقل بعد: التكبير غير منقول إلى هذا المنفذ.",
+	)),
+	("keyboard", "Keyboard", True, ("", "")),
+	("mouse", "Mouse", False, (
+		"Not applicable: no mouse on Android.",
+		"لا ينطبق: لا فأرة في أندرويد.",
+	)),
+	("touch", "Touch Interaction", False, (
+		"Not ported yet: NVDA touch modes are handled through Input Gestures.",
+		"لم يُنقل بعد: أوضاع اللمس الأربعة في NVDA غير منقولة، واللمس هنا يعالجه أندرويد.",
+	)),
+	("review", "Review Cursor", False, (
+		"Not ported yet: review cursor settings.",
+		"لم يُنقل بعد: مؤشر الاستعراض نفسه غير منقول.",
+	)),
+	("object", "Object Presentation", False, (
+		"Not ported yet: object role and state announcements are built natively in Kotlin.",
+		"لم يُنقل بعد: ما ينطقه NVDA عن الأدوار والحالات يُبنى هنا في Kotlin لا في إعدادات NVDA.",
+	)),
+	("input", "Input Composition", False, (
+		"Not applicable: Asian input composition on Windows.",
+		"لا ينطبق: خاص بكتابة الأحرف الآسيوية على ويندوز.",
+	)),
+	("browse", "Browse Mode", False, (
+		"Not ported yet: web browse mode and document navigation.",
+		"لم يُنقل بعد: نمط التصفح والتنقل في الويب غير منقولين.",
+	)),
+	("formatting", "Document Formatting", False, (
+		"Not ported yet: requires a desktop document model.",
+		"لم يُنقل بعد: الإعلان عن التنسيق يحتاج نموذج مستند غير موجود.",
+	)),
+	("navigation", "Document Navigation", False, (
+		"Not ported yet: requires a desktop document model.",
+		"لم يُنقل بعد: يحتاج نموذج مستند غير موجود.",
+	)),
+	("math", "Math Settings", False, (
+		"Not ported yet: math content reading is not ported.",
+		"لم يُنقل بعد: قراءة المحتوى الرياضي غير منقولة.",
+	)),
+	("addonStore", "Add-on Store", False, (
+		"Not ported yet: update channel and notifications; open Add-on Store from Tools.",
+		"لم يُنقل بعد: المتجر عندنا يقرأ القناة الثابتة فقط، بلا إعدادات قناة أو إشعارات تحديث.",
+	)),
+	("remote", "Remote Access", False, (
+		"Not ported yet: Remote Access is not ported.",
+		"لم يُنقل بعد: الوصول عن بعد غير منقول.",
+	)),
+	("ocr", "Windows OCR", False, (
+		"Not applicable: Windows-only OCR feature.",
+		"لا ينطبق: التعرّف الضوئي هنا خاص بويندوز.",
+	)),
+	("advanced", "Advanced", False, (
+		"Not ported yet: advanced experimental NVDA settings.",
+		"لم يُنقل بعد: الإعدادات المتقدمة في NVDA تخصّ التصحيح والتجارب.",
+	)),
+]
+
+GENERAL_CONTROLS = [
+	("language", "combo", "Language", "language", True),
+	("saveConfigurationOnExit", "check", "Save configuration on exit", "saveConfigurationOnExit", True),
+	("playStartAndExitSounds", "check", "Play sounds when starting or exiting NVDA", "playStartAndExitSounds", True),
+	("diagnosticLogLevel", "combo", "Logging level", "diagnosticLogLevel", True),
 ]
 
 # The Speech panel, in NVDA's control order. Each entry:
@@ -93,6 +152,7 @@ PRIVACY_CONTROLS = [
 ]
 
 PANELS = {
+	"general": GENERAL_CONTROLS,
 	"speech": SPEECH_CONTROLS,
 	"privacy": PRIVACY_CONTROLS,
 	"keyboard": KEYBOARD_CONTROLS,
@@ -112,13 +172,16 @@ def categories():
 	"""The category list NVDA shows, in NVDA's order, with a plain state for each."""
 	out = []
 	for identifier, msgid, ported, reason in CATEGORIES:
+		reason_text = ""
+		if not ported:
+			reason_text = _l10n.tr(reason[0], reason[1]) if isinstance(reason, tuple) else reason
 		out.append(
 			{
 				"id": identifier,
 				"label": _label(msgid),
 				"msgid": msgid,
 				"ported": bool(ported),
-				"reason": "" if ported else reason,
+				"reason": reason_text,
 			},
 		)
 	return out
@@ -221,7 +284,7 @@ def restore(payload):
 		values = payload if isinstance(payload, dict) else json.loads(payload)
 	except Exception:
 		_diag.log("settings restore: unreadable snapshot")
-		return "لقطة الإعدادات غير صالحة"
+		return _l10n.tr("Invalid settings snapshot", "لقطة الإعدادات غير صالحة")
 	failures = []
 	for key, value in values.items():
 		if key == "ok" or key not in _SNAPSHOT_KEYS:
@@ -231,5 +294,5 @@ def restore(payload):
 			failures.append(key + ": " + str(result))
 	if failures:
 		_diag.log("settings restore incomplete: " + "; ".join(failures))
-		return "لم تُرجع كل الإعدادات: " + "; ".join(failures)
+		return _l10n.tr("Some settings could not be restored: ", "لم تُرجع كل الإعدادات: ") + "; ".join(failures)
 	return "ok"

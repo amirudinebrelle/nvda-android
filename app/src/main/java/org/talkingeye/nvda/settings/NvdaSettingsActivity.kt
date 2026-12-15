@@ -10,7 +10,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import org.talkingeye.nvda.LocaleHelper
 import org.talkingeye.nvda.R
+import org.talkingeye.nvda.SpeechBridge
 
 /**
  * NVDA's settings window as one Android activity.
@@ -201,6 +203,7 @@ class NvdaSettingsActivity : AppCompatActivity() {
             panelColumn.addView(SettingsControls.paragraph(this, summary(category).orEmpty()), wrap())
         } else {
             val panel = when (category.panel) {
+                PanelKind.GENERAL -> GeneralPanel.createView(this, draft)
                 PanelKind.SPEECH -> SpeechPanel.createView(this, draft)
                 PanelKind.PRIVACY -> PrivacyPanel.createView(this, draft)
                 PanelKind.KEYBOARD -> KeyboardPanel.createView(this, draft)
@@ -232,7 +235,11 @@ class NvdaSettingsActivity : AppCompatActivity() {
     /** Apply writes and stays open, so a second value can be tried with the same window. */
     private fun applyChanges() {
         val result = draft.apply()
-        if (!result.ok) report(result)
+        if (!result.ok) {
+            report(result)
+            return
+        }
+        syncLanguageFromDraft()
     }
 
     /** OK writes and closes. It only closes when the values really were written. */
@@ -244,7 +251,12 @@ class NvdaSettingsActivity : AppCompatActivity() {
             return
         }
         val result = draft.apply()
-        if (result.ok) finish() else report(result)
+        if (result.ok) {
+            syncLanguageFromDraft()
+            finish()
+        } else {
+            report(result)
+        }
     }
 
     /** Cancel restores the values from the moment the window opened, then closes. */
@@ -255,11 +267,18 @@ class NvdaSettingsActivity : AppCompatActivity() {
         }
         val result = draft.cancel()
         if (result.ok) {
+            syncLanguageFromDraft()
             finish()
             return
         }
         restoreFailed = true
         report(result)
+    }
+
+    private fun syncLanguageFromDraft() {
+        val lang = draft.getString("language", LocaleHelper.savedLanguage(this))
+        SpeechBridge.setLanguage(lang)
+        LocaleHelper.applyLanguage(this, lang)
     }
 
     private fun report(result: SettingsDraft.WriteResult) {

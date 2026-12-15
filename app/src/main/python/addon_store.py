@@ -22,6 +22,7 @@ import os
 import traceback
 
 import _diag
+import _l10n
 
 BASE_URL = "https://addonStore.nvaccess.org"
 """addonStore/network.py:43"""
@@ -354,17 +355,20 @@ def install_downloaded(path, expectedSha256=""):
 
 	try:
 		if not path or not str(path):
-			return "لا يوجد ملف للتنصيب"
+			return _l10n.tr("No file to install", "لا يوجد ملف للتنصيب")
 		expected = str(expectedSha256 or "").strip().casefold()
 		if expected:
 			actual = _sha256(path).casefold()
 			if actual != expected:
 				_diag.log("store: checksum mismatch %s != %s" % (actual, expected))
-				return "الملف الذي نُزّل لا يطابق البصمة التي يعطيها المتجر، فلم يُنصَّب"
+				return _l10n.tr(
+					"Downloaded file did not match the catalog checksum and was not installed",
+					"الملف الذي نُزّل لا يطابق البصمة التي يعطيها المتجر، فلم يُنصَّب",
+				)
 		return addon_manager.install(path)
 	except Exception:
 		_diag.log("store: install failed: " + traceback.format_exc())
-		return "فشل التنصيب، انظر تقرير التشخيص"
+		return _l10n.tr("Installation failed, see diagnostic report", "فشل التنصيب، انظر تقرير التشخيص")
 
 
 # --- the pre-install dialog ---------------------------------------------
@@ -381,12 +385,18 @@ def read_manifest(path):
 		import zipfile
 
 		if not path or not os.path.isfile(str(path)):
-			return json.dumps({"ok": False, "error": "الملف غير موجود"})
+			return json.dumps({"ok": False, "error": _l10n.tr("File not found", "الملف غير موجود")})
 		with zipfile.ZipFile(str(path)) as package:
 			try:
 				raw = package.read("manifest.ini")
 			except KeyError:
-				return json.dumps({"ok": False, "error": "هذا الملف لا يحتوي manifest.ini، فليس حزمة إضافة NVDA"})
+				return json.dumps({
+					"ok": False,
+					"error": _l10n.tr(
+						"This file does not contain manifest.ini and is not an NVDA add-on package",
+						"هذا الملف لا يحتوي manifest.ini، فليس حزمة إضافة NVDA",
+					),
+				})
 		# NVDA's manifest.ini has no section header, just key = value lines, so a section is
 		# supplied here rather than parsing it as a sectioned file.
 		parser = configparser.ConfigParser(interpolation=None)
@@ -418,5 +428,5 @@ def read_manifest(path):
 		return json.dumps(out, ensure_ascii=False)
 	except Exception:
 		_diag.log("manifest read failed: " + traceback.format_exc())
-		return json.dumps({"ok": False, "error": "تعذّرت قراءة بيانات الإضافة"})
+		return json.dumps({"ok": False, "error": _l10n.tr("Could not read add-on manifest", "تعذّرت قراءة بيانات الإضافة")})
 

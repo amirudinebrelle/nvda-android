@@ -17,6 +17,7 @@ enum class CategoryStatus {
 /** Which panel the shell opens for a category. */
 enum class PanelKind {
     NONE,
+    GENERAL,
     SPEECH,
     PRIVACY,
     KEYBOARD,
@@ -57,9 +58,9 @@ object SettingsCatalog {
             "general",
             R.string.nvda_category_general,
             "General",
-            CategoryStatus.NOT_PORTED,
-            R.string.nvda_reason_general,
-            PanelKind.NONE,
+            CategoryStatus.PORTED,
+            null,
+            PanelKind.GENERAL,
         ),
         SettingsCategory(
             "speech",

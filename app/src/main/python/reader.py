@@ -14,10 +14,22 @@ SpeechBridge = jclass("org.talkingeye.nvda.SpeechBridge")
 DiagnosticLog = jclass("org.talkingeye.nvda.DiagnosticLog")
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-LOCALE = "ar"
+LOCALE = "en"
+
+
+def play_exit_sound():
+	"""Play NVDA's shutdown chime when the service stops cleanly."""
+	try:
+		import config
+		import nvwave
+
+		if _booted and config.conf["general"]["playStartAndExitSounds"]:
+			nvwave.playWaveFile(os.path.join(APP_DIR, "waves", "exit.wav"), asynchronous=False)
+	except Exception:
+		pass
 
 lines = []
-_nvda_status = "لم يُجرَّب"
+_nvda_status = "Not booted"
 _booted = False
 _boot_lock = threading.Lock()
 
@@ -145,7 +157,7 @@ def _writable_dir():
 
 def _boot():
 	"""Start NVDA's layers in the right order."""
-	global _booted
+	global _booted, LOCALE
 	_install_win_bindings()
 	import nvda_android
 
@@ -180,6 +192,25 @@ def _boot():
 	import config
 
 	config.initialize()
+
+	# English is the default language on first launch (matching standard NVDA Android UI),
+	# while preserving user selection across restarts (including any of the bundled locales).
+	try:
+		langMarker = os.path.join(_writable_dir(), ".language-initialized")
+		if not os.path.exists(langMarker):
+			config.conf["general"]["language"] = "en"
+			config.conf.save()
+			with open(langMarker, "w", encoding="utf-8") as marker:
+				marker.write("en\n")
+		configured_lang = str(config.conf["general"]["language"] or "en").strip() or "en"
+		languageHandler.setLanguage(configured_lang)
+		LOCALE = languageHandler.getLanguage() or "en"
+		try:
+			SpeechBridge.setLanguage(LOCALE)
+		except Exception:
+			pass
+	except Exception:
+		logHandler.log.error("language init failed", exc_info=True)
 
 	# NVDA only echoes characters in edit controls by default, and it decides that from the
 	# focused object. On Android there is no NVDA object for the field yet, so that check fails
@@ -284,6 +315,15 @@ def _boot():
 	# pre-boot bridge.
 	_booted = True
 	try:
+		import config
+		import nvwave
+
+		if config.conf["general"]["playStartAndExitSounds"]:
+			played = nvwave.playWaveFile(os.path.join(APP_DIR, "waves", "start.wav"), asynchronous=True)
+			_log("startup sound play=" + str(played))
+	except Exception:
+		_log("startup sound failed: " + traceback.format_exc())
+	try:
 		import globalPlugins
 		import globalPluginHandler
 		from addonHandler.packaging import addDirsToPythonPackagePath
@@ -347,17 +387,21 @@ def _report():
 		with _boot_lock:
 			if not _booted:
 				_boot()
+		import _l10n
 		import languageHandler
 
-		parts.append("لوج NVDA شغال: nvda")
-		parts.append("الترجمة: " + languageHandler.getLanguage())
+		parts.append(_l10n.tr("NVDA log active: nvda", "لوج NVDA شغال: nvda"))
+		parts.append(_l10n.tr("Language: ", "الترجمة: ") + str(languageHandler.getLanguage()))
 		import synthDriverHandler
 
 		synth = synthDriverHandler.getSynth()
-		parts.append("المحرك: " + (synth.name if synth else "مفيش"))
-		parts.append("الكلام: " + _("Speech"))
+		none_label = _l10n.tr("none", "مفيش")
+		parts.append(_l10n.tr("Synth: ", "المحرك: ") + (synth.name if synth else none_label))
+		parts.append(_l10n.tr("Speech: ", "الكلام: ") + _("Speech"))
 	except Exception:
-		parts.append("فشل: " + traceback.format_exc().splitlines()[-1])
+		import _l10n
+
+		parts.append(_l10n.tr("Failed: ", "فشل: ") + traceback.format_exc().splitlines()[-1])
 	_nvda_status = " | ".join(parts)
 	return _nvda_status
 
@@ -549,6 +593,11 @@ def get_settings():
 		"alertForSpellingErrors": True,
 		"handleInjectedKeys": True,
 		"multiPressTimeout": 500,
+		"language": "en",
+		"effectiveLanguage": "en",
+		"availableLanguages": [["Windows", "System default"], ["en", "English"], ["ar", "Arabic"]],
+		"saveConfigurationOnExit": True,
+		"playStartAndExitSounds": True,
 		"diagnosticLogLevel": DiagnosticLog.getLevelKey(),
 		"booted": _booted,
 	}
@@ -558,6 +607,21 @@ def get_settings():
 		pass
 	if not _booted:
 		return json.dumps(values)
+	try:
+		import config
+		import languageHandler
+
+		general = config.conf["general"]
+		values["language"] = str(general["language"] or "en")
+		values["effectiveLanguage"] = str(languageHandler.getLanguage() or "en")
+		values["availableLanguages"] = [
+			[str(code), str(desc or code)]
+			for code, desc in languageHandler.getAvailableLanguages(presentational=True)
+		]
+		values["saveConfigurationOnExit"] = bool(general["saveConfigurationOnExit"])
+		values["playStartAndExitSounds"] = bool(general["playStartAndExitSounds"])
+	except Exception:
+		lines.append("ERROR: " + traceback.format_exc())
 	try:
 		import config
 
@@ -776,6 +840,25 @@ def set_setting(name, value):
 			if len(all_modes) - len(excluded) < 2:
 				return "at least 2 speech modes must stay"
 			config.conf["speech"]["excludedSpeechModes"] = excluded
+		elif name == "language":
+			import languageHandler
+
+			choice = str(value).strip()
+			if choice.lower() == "system":
+				choice = "Windows"
+			available = set(languageHandler.listNVDALocales())
+			if choice not in available:
+				return "unknown language: " + choice
+			global LOCALE
+			config.conf["general"]["language"] = choice
+			languageHandler.setLanguage(choice)
+			LOCALE = languageHandler.getLanguage() or "en"
+			try:
+				SpeechBridge.setLanguage(choice)
+			except Exception:
+				pass
+		elif name in ("saveConfigurationOnExit", "playStartAndExitSounds"):
+			config.conf["general"][name] = bool(value)
 		elif name == "synth":
 			import synthDriverHandler
 
@@ -1021,13 +1104,19 @@ def say_all(items):
 	try:
 		pieces = items if isinstance(items, (list, tuple)) else json.loads(items)
 	except Exception:
+		import _l10n
+
 		_log("say_all: unreadable list: " + traceback.format_exc())
-		return "قائمة القراءة غير صالحة"
+		return _l10n.tr("Invalid reading list", "قائمة القراءة غير صالحة")
 	texts = [str(piece) for piece in pieces if str(piece).strip()]
 	if not texts:
-		return "لا يوجد ما يُقرأ"
+		import _l10n
+
+		return _l10n.tr("Nothing to read", "لا يوجد ما يُقرأ")
 	if not _booted:
-		return "قارئ الشاشة لم يُقلع بعد"
+		import _l10n
+
+		return _l10n.tr("Screen reader has not booted yet", "قارئ الشاشة لم يُقلع بعد")
 
 	_say_all_stop = False
 	_say_all_position = 0
@@ -1116,6 +1205,6 @@ def get_addon_errors():
 
 
 def dump():
-	if _nvda_status == "لم يُجرَّب":
+	if not _booted and _nvda_status == "Not booted":
 		_report()
 	return _nvda_status + "\n" + "\n".join(lines[-20:])

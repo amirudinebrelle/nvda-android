@@ -226,7 +226,7 @@ object DiagnosticLog {
                 target.absolutePath
             }
         } catch (problem: Throwable) {
-            "تعذّر تصدير السجل: " + problem.javaClass.simpleName
+            LocaleHelper.localizedContext(context).getString(R.string.log_export_failed_reason, problem.javaClass.simpleName)
         }
     }
 
@@ -240,17 +240,18 @@ object DiagnosticLog {
 
     /** Copy the log to the Download folder only when the user asks for it, and say what it holds. */
     fun exportToDownloads(context: Context): String {
+        val loc = LocaleHelper.localizedContext(context)
         return try {
             val source = logFile(context)
             if (!source.exists()) {
-                "لا يوجد سجل بعد"
+                loc.getString(R.string.log_empty)
             } else {
-                val header = "# سجل Talking Eye (مستوى: ${currentLevel.key}). قد يحتوي أسماء التطبيقات والملفات التي فُتحت، ورسائل الخطأ.\n" +
-                    "# لا يحتوي النص المقروء الحساس أو كلمات المرور أو ما تكتبه على لوحة المفاتيح.\n"
+                val header = "# Talking Eye log (level: ${currentLevel.key}). May contain opened app/file names and error details.\n" +
+                    "# Does not contain sensitive read text, passwords, or keystrokes.\n"
                 writeDownloadsText(context, LOG_FILE, header + source.readText())
             }
         } catch (problem: Throwable) {
-            "تعذّر تصدير السجل"
+            loc.getString(R.string.log_export_failed)
         }
     }
 

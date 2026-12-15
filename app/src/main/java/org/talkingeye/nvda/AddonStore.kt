@@ -1,6 +1,8 @@
 package org.talkingeye.nvda
 
+import android.content.Context
 import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -34,6 +36,11 @@ internal object AddonStore {
 
     private fun module(name: String) = Python.getInstance().getModule(name)
 
+    private fun localizedCtx(): Context? {
+        val app = (Python.getPlatform() as? AndroidPlatform)?.application ?: return null
+        return LocaleHelper.localizedContext(app)
+    }
+
     /** The catalog URL for this build, built by Python from NVDA's own constants. */
     private fun catalogUrl(channel: String): String = module("addon_store")
         .callAttr("catalog_url", channel, "ar")
@@ -61,7 +68,8 @@ internal object AddonStore {
             }
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK) {
-                null to ("الخادم ردّ بالرمز " + code)
+                null to (localizedCtx()?.getString(R.string.addon_http_error, code)
+                    ?: "Server returned status $code")
             } else {
                 val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val parsed = module("addon_store")
@@ -169,7 +177,8 @@ internal object AddonStore {
                 }
                 val code = connection.responseCode
                 if (code != HttpURLConnection.HTTP_OK) {
-                    error = "تعذّر تنزيل الإضافة، الخادم ردّ بالرمز " + code
+                    error = localizedCtx()?.getString(R.string.addon_download_http_error, code)
+                        ?: "Could not download add-on, server returned status $code"
                 } else {
                     connection.inputStream.use { input ->
                         destination.outputStream().use { output -> input.copyTo(output, 65536) }
@@ -180,7 +189,8 @@ internal object AddonStore {
                     if (result != "ok") error = result
                 }
             } catch (problem: Throwable) {
-                error = "تعذّر تنزيل الإضافة: " + problem
+                error = localizedCtx()?.getString(R.string.addon_download_error, problem.toString())
+                    ?: ("Could not download add-on: " + problem)
             } finally {
                 destination.delete()
                 try {

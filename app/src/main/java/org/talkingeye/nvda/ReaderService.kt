@@ -2,6 +2,7 @@ package org.talkingeye.nvda
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -314,8 +315,21 @@ class ReaderService : AccessibilityService() {
         speak(label)
     }
 
+    private fun isDeviceLocked(): Boolean = try {
+        (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+    } catch (_: Throwable) {
+        false
+    }
+
     private fun onWindow(event: AccessibilityEvent) {
         val node = sourceOf(event)
+        val pkg = event.packageName?.toString()
+        if (isDeviceLocked() && (pkg == "com.android.systemui" || pkg == null)) {
+            val lockText = str(R.string.reader_screen_locked)
+            DiagnosticLog.info("window lock-screen masked pkg=${pkg ?: "?"} win=${event.windowId}")
+            speak(lockText)
+            return
+        }
         val title = firstNonBlank(
             node?.paneTitle?.toString(),
             node?.contentDescription?.toString(),
@@ -327,13 +341,13 @@ class ReaderService : AccessibilityService() {
 
         val text = firstNonBlank(body, title) ?: run {
             DiagnosticLog.detailed(
-                "windowStateChanged empty pkg=${event.packageName ?: "?"} win=${event.windowId} hasRoot=${node != null}",
+                "windowStateChanged empty pkg=${pkg ?: "?"} win=${event.windowId} hasRoot=${node != null}",
             )
             return
         }
         Log.i(TAG, "event windowStateChanged [" + (node?.let { classNameOf(it) } ?: "none") + "] -> " + text)
         DiagnosticLog.info(
-            "window pkg=${event.packageName ?: "?"} win=${event.windowId} dialog=$dialog cls=${node?.let { classNameOf(it) } ?: "none"}",
+            "window pkg=${pkg ?: "?"} win=${event.windowId} dialog=$dialog cls=${node?.let { classNameOf(it) } ?: "none"}",
         )
         speak(text)
     }
@@ -494,7 +508,7 @@ class ReaderService : AccessibilityService() {
                 val focused = currentFocused()
                 if (focused == null) say(NO_ELEMENT) else say(describeNode(focused))
             }
-            "READ_CLIPBOARD" -> say(clipboardText() ?: getString(R.string.reader_clipboard_empty))
+            "READ_CLIPBOARD" -> say(clipboardText() ?: str(R.string.reader_clipboard_empty))
             // The log leaves the app only when the user asks for it, and says where it went.
             "EXPORT_LOG" -> say(DiagnosticLog.exportToDownloads(this))
             "COPY_LAST_SPOKEN" -> copyLastSpoken()
@@ -503,7 +517,7 @@ class ReaderService : AccessibilityService() {
                 val text = focused?.let { nodeText(it) }
                 if (text.isNullOrBlank()) say(NO_ELEMENT) else say(limit(text))
             }
-            "READ_SELECTION" -> say(selectionText() ?: getString(R.string.reader_no_selection))
+            "READ_SELECTION" -> say(selectionText() ?: str(R.string.reader_no_selection))
             "ANNOUNCE_CURRENT_TITLE" -> {
                 val active = safeWindows().firstOrNull { it.isActive }?.root
                 if (active == null) say(NO_ELEMENT) else say(describeNode(active))
@@ -763,7 +777,7 @@ class ReaderService : AccessibilityService() {
             navHandler?.postDelayed(passthroughTimeoutRunnable, PASSTHROUGH_TIMEOUT_MS)
             Log.i(TAG, "passthrough enabled for next gesture")
             DiagnosticLog.add("passthrough enabled for next gesture")
-            say(getString(R.string.reader_passthrough_ready))
+            say(str(R.string.reader_passthrough_ready))
         } catch (t: Throwable) {
             Log.w(TAG, "enablePassthrough failed", t)
             say(UNAVAILABLE)
@@ -853,7 +867,7 @@ class ReaderService : AccessibilityService() {
     private fun moveHeading(forward: Boolean) {
         moveMatchingItem(
             predicate = { item -> isHeadingNode(item) },
-            emptyMessage = getString(R.string.reader_no_heading),
+            emptyMessage = str(R.string.reader_no_heading),
             forward = forward,
         )
     }
@@ -861,7 +875,7 @@ class ReaderService : AccessibilityService() {
     private fun moveControl(forward: Boolean) {
         moveMatchingItem(
             predicate = { item -> isActionable(item) },
-            emptyMessage = getString(R.string.reader_no_control),
+            emptyMessage = str(R.string.reader_no_control),
             forward = forward,
         )
     }
@@ -1008,7 +1022,9 @@ class ReaderService : AccessibilityService() {
     }
 
     private fun clockText(): String {
-        val format = SimpleDateFormat("EEEE d MMMM yyyy HH:mm", Locale.forLanguageTag("ar"))
+        val locale = LocaleHelper.localizedContext(this).resources.configuration.locales.get(0)
+            ?: Locale.getDefault()
+        val format = SimpleDateFormat("EEEE d MMMM yyyy HH:mm", locale)
         return TIME + ": " + format.format(Date())
     }
 
@@ -1342,7 +1358,7 @@ class ReaderService : AccessibilityService() {
     /** NVDA's "copy last spoken information": put it back on the clipboard, no speech. */
     private fun copyLastSpoken() {
         if (lastSpoken.isEmpty()) {
-            say(getString(R.string.reader_clipboard_empty))
+            say(str(R.string.reader_clipboard_empty))
             return
         }
         try {
@@ -1423,7 +1439,7 @@ class ReaderService : AccessibilityService() {
     /** Label, then role, then state: "حفظ، زر" reads better than a bare word. */
     private fun describeNode(node: AccessibilityNodeInfo): String {
         val label = if (node.isPassword) {
-            getString(R.string.reader_password)
+            str(R.string.reader_password)
         } else {
             ownLabel(node) ?: descendantText(node)
         }
@@ -1432,17 +1448,17 @@ class ReaderService : AccessibilityService() {
         if (!label.isNullOrBlank()) parts.add(label)
 
         // Some apps already say the role in the label. Saying it again is what made it read
-        // "زر، زر": the element keeps its own words, and we only add what is missing.
+        // "button, button": the element keeps its own words, and we only add what is missing.
         val role = roleOf(node)
         if (role != null && !mentions(label, role)) {
             parts.add(role)
         } else if (parts.isEmpty() && node.isClickable) {
-            parts.add(getString(R.string.reader_role_button))
+            parts.add(str(R.string.reader_role_button))
         }
 
         if (node.isCheckable) {
-            val checked = getString(R.string.reader_state_checked)
-            val unchecked = getString(R.string.reader_state_unchecked)
+            val checked = str(R.string.reader_state_checked)
+            val unchecked = str(R.string.reader_state_unchecked)
             if (!mentions(label, checked) && !mentions(label, unchecked)) {
                 parts.add(if (node.isChecked) checked else unchecked)
             }
@@ -1470,11 +1486,11 @@ class ReaderService : AccessibilityService() {
         ) {
             parts.add(stateDesc)
         }
-        if (node.isSelected && !node.isCheckable && !mentions(label, getString(R.string.reader_state_selected))) {
-            parts.add(getString(R.string.reader_state_selected))
+        if (node.isSelected && !node.isCheckable && !mentions(label, str(R.string.reader_state_selected))) {
+            parts.add(str(R.string.reader_state_selected))
         }
-        if (!node.isEnabled && !mentions(label, getString(R.string.reader_state_disabled))) {
-            parts.add(getString(R.string.reader_state_disabled))
+        if (!node.isEnabled && !mentions(label, str(R.string.reader_state_disabled))) {
+            parts.add(str(R.string.reader_state_disabled))
         }
 
         return limit(parts.joinToString(SEPARATOR))
@@ -1516,6 +1532,7 @@ class ReaderService : AccessibilityService() {
     /** A dialog is read whole: its text and its buttons, in order, so nothing is left out. */
     private fun looksLikeDialog(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > MAX_DIALOG_DEPTH) return false
+        if (isDeviceLocked() && node.packageName?.toString() == "com.android.systemui") return false
 
         val name = node.className?.toString() ?: ""
         if (name.contains("Dialog") || name.contains("PopupWindow")) return true
@@ -1557,7 +1574,7 @@ class ReaderService : AccessibilityService() {
 
             if (!child.isVisibleToUser) continue
 
-            val label = if (child.isPassword) getString(R.string.reader_password) else ownLabel(child)
+            val label = if (child.isPassword) str(R.string.reader_password) else ownLabel(child)
             if (label != null && label != title && !parts.contains(label)) {
                 parts.add(label)
             }
@@ -1583,26 +1600,26 @@ class ReaderService : AccessibilityService() {
             (node.isFocusable && !node.isScrollable && node.childCount == 0 && ownLabel(node) != null)
 
     private fun roleOf(node: AccessibilityNodeInfo): String? {
-        if (node.rangeInfo != null) return getString(R.string.reader_role_slider)
+        if (node.rangeInfo != null) return str(R.string.reader_role_slider)
         val name = node.className?.toString()
         if (name != null) {
             when {
-                name.contains("CheckBox") -> return getString(R.string.reader_role_checkbox)
-                name.contains("RadioButton") -> return getString(R.string.reader_role_radio)
+                name.contains("CheckBox") -> return str(R.string.reader_role_checkbox)
+                name.contains("RadioButton") -> return str(R.string.reader_role_radio)
                 name.contains("Switch") || name.contains("ToggleButton") ->
-                    return getString(R.string.reader_role_switch)
-                name.contains("SeekBar") -> return getString(R.string.reader_role_slider)
-                name.contains("Spinner") -> return getString(R.string.reader_role_dropdown)
-                name.contains("EditText") -> return getString(R.string.reader_role_edit)
-                name.contains("Tab") -> return getString(R.string.reader_role_tab)
-                name.endsWith("Button") -> return getString(R.string.reader_role_button)
-                name.contains("ImageView") -> return getString(R.string.reader_role_image)
+                    return str(R.string.reader_role_switch)
+                name.contains("SeekBar") -> return str(R.string.reader_role_slider)
+                name.contains("Spinner") -> return str(R.string.reader_role_dropdown)
+                name.contains("EditText") -> return str(R.string.reader_role_edit)
+                name.contains("Tab") -> return str(R.string.reader_role_tab)
+                name.endsWith("Button") -> return str(R.string.reader_role_button)
+                name.contains("ImageView") -> return str(R.string.reader_role_image)
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && node.isHeading) {
-            return getString(R.string.reader_role_heading)
+            return str(R.string.reader_role_heading)
         }
-        return if (node.isEditable) getString(R.string.reader_role_edit) else null
+        return if (node.isEditable) str(R.string.reader_role_edit) else null
     }
 
     private fun classNameOf(node: AccessibilityNodeInfo): String =
@@ -1726,7 +1743,25 @@ class ReaderService : AccessibilityService() {
         }
     }
 
+    private fun str(resId: Int): String = LocaleHelper.localizedContext(this).getString(resId)
+
+    private val SEPARATOR: String get() = str(R.string.reader_separator)
+    private val NO_ELEMENT: String get() = str(R.string.reader_no_element)
+    private val NO_SCROLL: String get() = str(R.string.reader_no_scroll)
+    private val UNAVAILABLE: String get() = str(R.string.reader_unavailable)
+    private val VOICE_ON: String get() = str(R.string.reader_voice_on)
+    private val VOICE_OFF: String get() = str(R.string.reader_voice_off)
+    private val PAUSED: String get() = str(R.string.reader_paused)
+    private val RESUMED: String get() = str(R.string.reader_resumed)
+    private val VOLUME: String get() = str(R.string.reader_volume)
+    private val TIME: String get() = str(R.string.reader_time)
+    private val BATTERY: String get() = str(R.string.reader_battery)
+
     override fun onDestroy() {
+        try {
+            Python.getInstance().getModule("reader").callAttr("play_exit_sound")
+        } catch (_: Throwable) {
+        }
         eventQueue?.shutdown()
         eventQueue = null
         stopNavigationThread()
@@ -1755,7 +1790,6 @@ class ReaderService : AccessibilityService() {
             "SCROLL_RIGHT",
         )
 
-        const val SEPARATOR = "، "
         const val MAX_ANNOUNCEMENT = 200
         const val MAX_DIALOG_CHARS = 400
         const val MAX_TYPING_ECHO = 200
@@ -1772,18 +1806,6 @@ class ReaderService : AccessibilityService() {
         const val REPEAT_WINDOW_MS = 300L
         const val SCROLL_SETTLE_MS = 150L
         const val STATUS_BAR_DIVISOR = 8
-
-        // What a gesture says when it has nothing to report.
-        const val NO_ELEMENT = "لا يوجد عنصر"
-        const val NO_SCROLL = "لا يوجد ما يمكن تمريره"
-        const val UNAVAILABLE = "هذه الإيماءة غير متاحة هنا"
-        const val VOICE_ON = "النُطق مُفعَّل"
-        const val VOICE_OFF = "النُطق متوقف"
-        const val PAUSED = "تم إيقاف النُطق مؤقتاً"
-        const val RESUMED = "تم استئناف النُطق"
-        const val VOLUME = "مستوى الصوت"
-        const val TIME = "الوقت والتاريخ"
-        const val BATTERY = "البطارية"
 
         val HANDLED_TYPES = intArrayOf(
             AccessibilityEvent.TYPE_VIEW_HOVER_ENTER,

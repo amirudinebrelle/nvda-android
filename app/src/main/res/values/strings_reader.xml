@@ -1,180 +1,180 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  نصوص الواجهة على أندرويد.
-  كل نص هنا مأخوذ من ترجمة NVDA العربية الرسمية (ملف nvda.po في الريبو) بعد شيل علامة & الخاصة
-  بمفاتيح الاختصار على ويندوز، عشان المستخدم يلاقي نفس الكلام اللي يعرفه في NVDA على ويندوز.
-  اللي مكتوب جنبه "نص التطبيق" هو نص خاص بينا مش موجود في NVDA.
--->
 <resources>
 
-    <string name="reader_role_button">زر</string>
-    <string name="reader_role_checkbox">مربع اختيار</string>
-    <string name="reader_role_radio">زر اختيار</string>
-    <string name="reader_role_switch">مفتاح تبديل</string>
-    <string name="reader_role_edit">حقل نص</string>
-    <string name="reader_role_slider">شريط تمرير</string>
-    <string name="reader_role_tab">علامة تبويب</string>
-    <string name="reader_role_heading">عنوان</string>
-    <string name="reader_role_dropdown">قائمة منسدلة</string>
-    <string name="reader_role_image">صورة</string>
+    <string name="reader_role_button">button</string>
+    <string name="reader_role_checkbox">checkbox</string>
+    <string name="reader_role_radio">radio button</string>
+    <string name="reader_role_switch">switch</string>
+    <string name="reader_role_edit">edit box</string>
+    <string name="reader_role_slider">slider</string>
+    <string name="reader_role_tab">tab</string>
+    <string name="reader_role_heading">heading</string>
+    <string name="reader_role_dropdown">dropdown list</string>
+    <string name="reader_role_image">graphic</string>
 
-    <string name="reader_state_checked">محدد</string>
-    <string name="reader_state_unchecked">غير محدد</string>
-    <string name="reader_state_selected">مُختار</string>
-    <string name="reader_state_disabled">غير متاح</string>
+    <string name="reader_state_checked">checked</string>
+    <string name="reader_state_unchecked">not checked</string>
+    <string name="reader_state_selected">selected</string>
+    <string name="reader_state_disabled">unavailable</string>
 
-    <string name="reader_password">كلمة المرور</string>
+    <string name="reader_password">password</string>
 
-    <string name="reader_separator">، </string>
+    <string name="reader_separator">, </string>
 
-    <!-- من NVDA: "Speech" و"Keyboard" -->
-    <string name="ui_open_speech_settings">النُطق</string>
-    <string name="ui_open_keyboard_settings">لوحة المفاتيح</string>
+    <string name="ui_open_speech_settings">Speech</string>
+    <string name="ui_open_keyboard_settings">Keyboard</string>
 
-    <!-- نصوص التطبيق -->
-    <string name="ui_service_on">قارئ الشاشة يعمل</string>
-    <string name="ui_service_off">قارئ الشاشة متوقف. افتح إعدادات إمكانية الوصول وشغّله</string>
-    <string name="ui_open_accessibility">فتح إعدادات إمكانية الوصول</string>
-    <string name="ui_save_report">حفظ تقرير التشخيص</string>
-    <string name="ui_accessibility_missing">إعدادات إمكانية الوصول مش موجودة على الجهاز ده</string>
+    <string name="ui_service_on">Screen reader is running</string>
+    <string name="ui_service_off">Screen reader is off. Open Accessibility settings and turn it on</string>
+    <string name="ui_open_accessibility">Open Accessibility Settings</string>
+    <string name="ui_save_report">Save Diagnostic Report</string>
+    <string name="ui_accessibility_missing">Accessibility settings are not available on this device</string>
 
-    <string name="settings_title">الإعدادات</string>
-    <string name="settings_speech_title">النُطق</string>
-    <string name="settings_keyboard_title">لوحة المفاتيح</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_speech_title">Speech</string>
+    <string name="settings_keyboard_title">Keyboard</string>
 
-    <!-- من NVDA: "&Rate" و"Punctuation/symbol &level:" -->
-    <string name="settings_rate">السرعة</string>
-    <string name="settings_symbol_level">مستوى قراءة الرموز وعلامات الترقيم</string>
+    <string name="settings_rate">Rate</string>
+    <string name="settings_symbol_level">Punctuation/symbol level</string>
 
-    <!-- من NVDA: pgettext("symbolLevel", ...) -->
-    <string name="settings_symbol_none">لا شيء</string>
-    <string name="settings_symbol_some">بعض</string>
-    <string name="settings_symbol_most">معظم</string>
-    <string name="settings_symbol_all">كل</string>
+    <string name="settings_symbol_none">None</string>
+    <string name="settings_symbol_some">Some</string>
+    <string name="settings_symbol_most">Most</string>
+    <string name="settings_symbol_all">All</string>
 
-    <!-- من NVDA: "Speak typed &characters:" و"Speak typed &words:" -->
-    <string name="settings_echo_chars">نُطق الأحرف المكتوبة</string>
-    <string name="settings_echo_words">نُطق الكلمات المكتوبة</string>
+    <string name="settings_echo_chars">Speak typed characters</string>
+    <string name="settings_echo_words">Speak typed words</string>
 
-    <!-- من NVDA: "&Pitch" و"Say &cap before capitals" و"&Beep for capitals" -->
-    <string name="settings_pitch">الحِدّة</string>
-    <string name="settings_say_cap">نُطق كلمة \"CAP\" قبل الحروف الكبيرة</string>
-    <string name="settings_beep_caps">إصدار صفير عند الحروف الكبيرة</string>
+    <string name="settings_pitch">Pitch</string>
+    <string name="settings_say_cap">Say "cap" before capitals</string>
+    <string name="settings_beep_caps">Beep for capitals</string>
 
-    <!-- نصوص التطبيق -->
-    <string name="settings_rate_value">%1$d من 100</string>
-    <string name="settings_close">رجوع</string>
-    <string name="settings_reader_off_warning">قارئ الشاشة مش شغال دلوقتي، فالإعدادات دي مش هتتطبق. شغّله من إعدادات إمكانية الوصول الأول.</string>
-    <string name="settings_needs_reader">شغّل قارئ الشاشة الأول عشان الإعدادات تشتغل</string>
+    <string name="settings_rate_value">%1$d out of 100</string>
+    <string name="settings_close">Back</string>
+    <string name="settings_reader_off_warning">The screen reader is not running right now, so changes will not take effect until you turn it on in Accessibility settings.</string>
+    <string name="settings_needs_reader">Turn the screen reader on first for settings to work</string>
 
+    <string name="settings_synth">Synthesizer</string>
+    <string name="settings_change">Change</string>
+    <string name="settings_voice">Voice</string>
+    <string name="settings_volume">Volume</string>
+    <string name="settings_auto_language">Automatic language switching (when supported)</string>
+    <string name="settings_auto_dialect">Automatic dialect switching (when supported)</string>
 
-    <!-- eSpeak NG: النصوص المطابقة لنصوص NVDA مأخوذة حرفياً من ملف ترجمته العربية. -->
-    <string name="settings_synth">آلة النُطق</string>
-    <string name="settings_change">تغيير</string>
-    <string name="settings_voice">الصوت</string>
-    <string name="settings_volume">مستوى الصوت</string>
-    <string name="settings_auto_language">الانتقال الآلي بين اللغات (عند دعم ذلك)</string>
-    <string name="settings_auto_dialect">الانتقال الآلي بين اللهجات (عند دعم ذلك)</string>
+    <string name="settings_variant">Variant</string>
+    <string name="settings_rate_boost">Rate boost</string>
+    <string name="settings_inflection">Inflection</string>
+    <string name="settings_spelling">Use spelling functionality if supported</string>
+    <string name="settings_cap_pitch">Capital pitch change percentage</string>
+    <string name="settings_dictionaries">Speech dictionaries</string>
+    <string name="settings_dictionary_default">Default dictionary...</string>
+    <string name="settings_dictionary_voice">Voice dictionary...</string>
+    <string name="settings_dictionary_temp">Temporary dictionary...</string>
+    <string name="settings_symbol_pronunciation">Punctuation/symbol pronunciation...</string>
+    <string name="settings_pattern">Pattern</string>
+    <string name="settings_replacement">Replacement</string>
+    <string name="settings_comment">Comment</string>
+    <string name="settings_type">Type</string>
+    <string name="settings_case_sensitive">Case sensitive</string>
+    <string name="settings_add">Add</string>
+    <string name="settings_remove">Remove</string>
+    <string name="settings_enabled">Enabled</string>
+    <string name="settings_symbol">Symbol</string>
+    <string name="settings_level">Level</string>
+    <string name="settings_filter">Filter by:</string>
+    <string name="settings_ok">OK</string>
+    <string name="settings_cancel">Cancel</string>
 
-    <!-- من NVDA: "Variant" و"Rate boost" و"Inflection" و"Use &spelling functionality if supported"
-         و"Capital pitch change percentage" و"Speech &dictionaries" و"&Default dictionary..."
-         و"&Voice dictionary..." و"&Temporary dictionary..." و"&Punctuation/symbol pronunciation..."
-         و"&Pattern" و"&Replacement" و"&Comment" و"Type" و"Case &sensitive" و"&Add" و"&Remove"
-         و"Enabled" و"&Symbol" و"&Level" و"&Filter by:" و"&OK" و"Cancel". شيلنا علامة & فقط. -->
-    <string name="settings_variant">تعدد أصوات آلة النطق</string>
-    <string name="settings_rate_boost">زيادة معدّل السرعة</string>
-    <string name="settings_inflection">التنغيم</string>
-    <string name="settings_spelling">استخدام خاصية تصحيح الهجاء إن كانت مدعمة</string>
-    <string name="settings_cap_pitch">نسبة حدة النطق للأحرف الكبيرة</string>
-    <string name="settings_dictionaries">المعاجم الصوتية</string>
-    <string name="settings_dictionary_default">المعجم التلقائي...</string>
-    <string name="settings_dictionary_voice">معجم الصوت الحالي...</string>
-    <string name="settings_dictionary_temp">معجم صوتي مؤقت...</string>
-    <string name="settings_symbol_pronunciation">نُطق الرموز/علامات الترقيم...</string>
-    <string name="settings_pattern">الكلمة الأصلية</string>
-    <string name="settings_replacement">الكلمة البديلة</string>
-    <string name="settings_comment">ملاحظة</string>
-    <string name="settings_type">نوع المطابقة</string>
-    <string name="settings_case_sensitive">حساسية حالة الأحرف</string>
-    <string name="settings_add">إضافة</string>
-    <string name="settings_remove">إزالة</string>
-    <string name="settings_enabled">مُفعَّلة</string>
-    <string name="settings_symbol">الرمز</string>
-    <string name="settings_level">مستوى</string>
-    <string name="settings_filter">تصفية حسب:</string>
-    <string name="settings_ok">موافق</string>
-    <string name="settings_cancel">إلغاء</string>
+    <string name="settings_no_results">No results</string>
+    <string name="settings_entry_count">%1$d entries</string>
+    <string name="settings_empty_dictionary">No entries yet</string>
 
-    <!-- نصوص التطبيق -->
-    <string name="settings_no_results">لا نتائج</string>
-    <string name="settings_entry_count">%1$d مدخلاً</string>
-    <string name="settings_empty_dictionary">لا توجد مدخلات بعد</string>
+    <string name="ui_open_gestures">Gestures</string>
+    <string name="settings_gestures_title">Gestures</string>
+    <string name="settings_reset_gestures">Reset gestures to defaults</string>
+    <string name="settings_gesture_unassigned">Unassigned</string>
+    <string name="settings_gestures_summary">%1$d gestures, %2$d available on this device</string>
 
-    <!-- نصوص التطبيق: شاشة الإيماءات. أسماء الإيماءات والأفعال نفسها تأتي من ترجمة TalkBack العربية. -->
-    <string name="ui_open_gestures">الإيماءات</string>
-    <string name="settings_gestures_title">الإيماءات</string>
-    <string name="settings_reset_gestures">استعادة الإيماءات الافتراضية</string>
-    <string name="settings_gesture_unassigned">غير مُسنَد</string>
-    <string name="settings_gestures_summary">%1$d إيماءة، منها %2$d متاحة على هذا الجهاز</string>
+    <string name="ui_open_menu">NVDA Menu</string>
+    <string name="settings_menu_title">NVDA Menu</string>
+    <string name="settings_port_command"> (from this app)</string>
 
-    <!-- من NVDA: "NVDA menu" و"Shows the NVDA menu". والباقي نص التطبيق. -->
-    <string name="ui_open_menu">قائمة NVDA</string>
-    <string name="settings_menu_title">قائمة NVDA</string>
-    <string name="settings_port_command"> (من هذا التطبيق)</string>
-
-    <!-- نصوص التطبيق: مدير الإضافات. -->
-    <string name="settings_addons_title">مدير الإضافات</string>
-    <string name="settings_install_addon">تثبيت إضافة...</string>
-    <string name="settings_enable">تفعيل</string>
-    <string name="settings_disable">تعطيل</string>
-    <string name="settings_no_addons">لا توجد إضافات مثبّتة</string>
-    <string name="settings_addon_enabled">مُفعَّلة</string>
-    <string name="settings_addon_disabled">معطّلة</string>
-    <string name="settings_report_language">الإعلان عن تغيّر اللغة أثناء القراءة</string>
-    <string name="settings_report_unsupported">الإعلان عند عدم دعم اللغة</string>
-    <string name="settings_delayed_char_desc">وصف الأحرف المتأخر عند تحريك المؤشر</string>
-    <string name="settings_speech_mode">وضع النطق</string>
-    <string name="settings_cldr">تضمين بيانات Unicode ومنها الإيموجي في معالجة الأحرف والرموز</string>
-    <string name="settings_modern_regex">محرك التعبيرات النمطية الحديث في قواميس النطق</string>
-    <string name="settings_report_unsupported_speech">عبر النُطق</string>
-    <string name="settings_report_unsupported_beep">عبر الصفير</string>
-    <string name="settings_report_unsupported_off">تعطيل</string>
-    <string name="settings_store_open">فتح متجر الإضافات</string>
-    <string name="settings_store_loading">جارٍ تحميل قائمة الإضافات من متجر NVDA…</string>
-    <string name="settings_store_reload">تحديث القائمة</string>
-    <string name="settings_store_failed">تعذّر تحميل المتجر: %1$s</string>
-    <string name="settings_store_empty">لا توجد إضافات متوافقة مع هذا الإصدار</string>
-    <string name="settings_store_summary">%1$d إضافة متوافقة مع NVDA %2$s</string>
-    <string name="settings_store_row">%1$s، الإصدار %2$s، %3$s، قناة %4$s</string>
-    <string name="settings_store_downloading">جارٍ تنزيل %1$s</string>
-    <string name="settings_store_installed">تم تنزيل %1$s وتثبيتها</string>
-    <string name="settings_store_no_url">لا يوجد رابط تنزيل لهذه الإضافة</string>
-    <string name="settings_install_confirm_title">تثبيت إضافة</string>
-    <string name="settings_install_confirm_ask">هل أنتَ متأكد من رغبتك في تثبيت هذه الإضافة؟
-ثبّتْ فقط الإضافات من مصادر موثوقة.</string>
+    <string name="settings_addons_title">Add-ons Manager</string>
+    <string name="settings_install_addon">Install add-on...</string>
+    <string name="settings_enable">Enable</string>
+    <string name="settings_disable">Disable</string>
+    <string name="settings_no_addons">No add-ons installed</string>
+    <string name="settings_addon_enabled">Enabled</string>
+    <string name="settings_addon_disabled">Disabled</string>
+    <string name="settings_report_language">Report language changes</string>
+    <string name="settings_report_unsupported">Report when switching to unsupported language</string>
+    <string name="settings_delayed_char_desc">Delayed descriptions for characters on cursor movement</string>
+    <string name="settings_speech_mode">Speech mode</string>
+    <string name="settings_cldr">Include Unicode Consortium data (including emoji)</string>
+    <string name="settings_modern_regex">Modern regular expression engine in speech dictionaries</string>
+    <string name="settings_report_unsupported_speech">Speech</string>
+    <string name="settings_report_unsupported_beep">Beep</string>
+    <string name="settings_report_unsupported_off">Off</string>
+    <string name="settings_store_open">Open Add-on Store</string>
+    <string name="settings_store_loading">Loading add-on list from NVDA Add-on Store…</string>
+    <string name="settings_store_reload">Refresh list</string>
+    <string name="settings_store_failed">Could not load store: %1$s</string>
+    <string name="settings_store_empty">No add-ons compatible with this version</string>
+    <string name="settings_store_summary">%1$d add-ons compatible with NVDA %2$s</string>
+    <string name="settings_store_row">%1$s, version %2$s, %3$s, channel %4$s</string>
+    <string name="settings_store_downloading">Downloading %1$s</string>
+    <string name="settings_store_installed">Downloaded and installed %1$s</string>
+    <string name="settings_store_no_url">No download URL for this add-on</string>
+    <string name="settings_install_confirm_title">Install Add-on</string>
+    <string name="settings_install_confirm_ask">Are you sure you want to install this add-on?
+Only install add-ons from trusted sources.</string>
     <string name="settings_install_details">%1$s (%2$s)
-الإصدار: %3$s
-الوصف: %4$s
-المؤلف: %5$s</string>
-    <string name="settings_install_yes">تثبيت</string>
-    <string name="settings_install_no">إلغاء</string>
-    <string name="settings_install_unreadable">تعذّرت قراءة بيانات الإضافة</string>
-    <string name="reader_clipboard_empty">الحافظة فارغة</string>
-    <string name="reader_no_selection">لا يوجد نص محدَّد</string>
-    <string name="reader_passthrough_ready">تمرير الإيماءة التالية للنظام</string>
-    <string name="reader_no_heading">لا يوجد عنوان</string>
-    <string name="reader_no_control">لا يوجد عنصر تحكم</string>
+Version: %3$s
+Description: %4$s
+Author: %5$s</string>
+    <string name="settings_install_yes">Install</string>
+    <string name="settings_install_no">Cancel</string>
+    <string name="settings_install_unreadable">Could not read add-on manifest</string>
 
-    <!-- حلقة أوامر القراءة والتفصيل على غرار TalkBack -->
-    <string name="ring_mode_default">التنقل الافتراضي</string>
-    <string name="ring_mode_adjust">عناصر التحكّم وشريط التمرير</string>
-    <string name="ring_unit_characters">الأحرف</string>
-    <string name="ring_unit_words">الكلمات</string>
-    <string name="ring_unit_lines">الأسطر</string>
-    <string name="ring_unit_sentences">الجُمل</string>
-    <string name="ring_unit_paragraphs">الفقرات</string>
-    <string name="ring_unit_headings">العناوين</string>
-    <string name="ring_unit_controls">عناصر التحكم</string>
-    <string name="ring_unit_containers">الحاويات</string>
-    <string name="ring_unit_windows">النوافذ</string>
+    <string name="reader_clipboard_empty">Clipboard is empty</string>
+    <string name="reader_no_selection">No text selected</string>
+    <string name="reader_passthrough_ready">Pass next gesture through to system</string>
+    <string name="reader_no_heading">No heading</string>
+    <string name="reader_no_control">No control</string>
+    <string name="reader_screen_locked">Screen locked</string>
+    <string name="reader_no_element">No item</string>
+    <string name="reader_no_scroll">Nothing to scroll</string>
+    <string name="reader_unavailable">Not available here</string>
+    <string name="reader_voice_on">Speech feedback on</string>
+    <string name="reader_voice_off">Speech feedback off</string>
+    <string name="reader_paused">Speech paused</string>
+    <string name="reader_resumed">Speech resumed</string>
+    <string name="reader_volume">Volume</string>
+    <string name="reader_time">Time and date</string>
+    <string name="reader_battery">Battery</string>
+    <string name="reader_on">On</string>
+    <string name="reader_off">Off</string>
+
+    <string name="ring_mode_default">Default navigation</string>
+    <string name="ring_mode_adjust">Controls and slider</string>
+    <string name="ring_unit_characters">Characters</string>
+    <string name="ring_unit_words">Words</string>
+    <string name="ring_unit_lines">Lines</string>
+    <string name="ring_unit_sentences">Sentences</string>
+    <string name="ring_unit_paragraphs">Paragraphs</string>
+    <string name="ring_unit_headings">Headings</string>
+    <string name="ring_unit_controls">Controls</string>
+    <string name="ring_unit_containers">Containers</string>
+    <string name="ring_unit_windows">Windows</string>
+
+    <string name="settings_back">Back</string>
+    <string name="settings_submenu">%1$s, submenu</string>
+    <string name="settings_unavailable_item">%1$s: unavailable, %2$s</string>
+    <string name="addon_http_error">Server returned status %1$d</string>
+    <string name="addon_download_http_error">Could not download add-on, server returned status %1$d</string>
+    <string name="addon_download_error">Could not download add-on: %1$s</string>
+    <string name="log_export_failed">Could not export log</string>
+    <string name="log_export_failed_reason">Could not export log: %1$s</string>
+    <string name="log_empty">No log recorded yet</string>
+    <string name="gesture_fingerprint_unavailable">Works only on a fingerprint sensor, which is unreliable</string>
 </resources>
