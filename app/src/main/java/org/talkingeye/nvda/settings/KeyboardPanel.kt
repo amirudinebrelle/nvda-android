@@ -95,17 +95,20 @@ object KeyboardPanel {
             )
         }
 
-        // 1. Keyboard layout: the desktop or the laptop layout, named as NVDA names them.
+        // 1. Keyboard layout: desktop only (not ported to Android yet).
         add(
-            choiceRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_keyboard_layout),
-                listOf(
-                    "desktop" to context.getString(R.string.nvda_keyboard_layout_desktop),
-                    "laptop" to context.getString(R.string.nvda_keyboard_layout_laptop),
-                ),
-                draft.getString("keyboardLayout", "desktop"),
-            ) { draft.set("keyboardLayout", it) },
+                choiceRow(
+                    context,
+                    context.getString(R.string.nvda_keyboard_layout),
+                    listOf(
+                        "desktop" to context.getString(R.string.nvda_keyboard_layout_desktop),
+                        "laptop" to context.getString(R.string.nvda_keyboard_layout_laptop),
+                    ),
+                    draft.getString("keyboardLayout", "desktop"),
+                ) { draft.set("keyboardLayout", it) },
+            ),
         )
 
         // 2. Speak typed characters: off, only in edit controls, or always.
@@ -130,13 +133,16 @@ object KeyboardPanel {
             ),
         )
 
-        // 4. Speak command keys.
+        // 4. Speak command keys (not available yet on Android).
         add(
-            SettingsControls.switchRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_keyboard_speak_command_keys),
-                draft.getBoolean("speakCommandKeys", false),
-            ) { draft.set("speakCommandKeys", it) },
+                SettingsControls.switchRow(
+                    context,
+                    context.getString(R.string.nvda_keyboard_speak_command_keys),
+                    draft.getBoolean("speakCommandKeys", false),
+                ) { draft.set("speakCommandKeys", it) },
+            ),
         )
 
         // 5. Interrupt speech while a character is typed.
@@ -148,66 +154,82 @@ object KeyboardPanel {
             ) { draft.set("speechInterruptForCharacters", it) },
         )
 
-        // 6. Interrupt speech on the Enter key.
+        // 6. Interrupt speech on the Enter key (not available yet on Android).
         add(
-            SettingsControls.switchRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_keyboard_speech_interrupt_enter),
-                draft.getBoolean("speechInterruptForEnter", true),
-            ) { draft.set("speechInterruptForEnter", it) },
+                SettingsControls.switchRow(
+                    context,
+                    context.getString(R.string.nvda_keyboard_speech_interrupt_enter),
+                    draft.getBoolean("speechInterruptForEnter", true),
+                ) { draft.set("speechInterruptForEnter", it) },
+            ),
         )
 
-        // 7. Allow skim reading in Say all.
+        // 7. Allow skim reading in Say all (not available yet on Android).
         add(
-            SettingsControls.switchRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_keyboard_allow_skim_reading),
-                draft.getBoolean("allowSkimReadingInSayAll", false),
-            ) { draft.set("allowSkimReadingInSayAll", it) },
+                SettingsControls.switchRow(
+                    context,
+                    context.getString(R.string.nvda_keyboard_allow_skim_reading),
+                    draft.getBoolean("allowSkimReadingInSayAll", false),
+                ) { draft.set("allowSkimReadingInSayAll", it) },
+            ),
         )
 
-        // 8. Beep when lowercase letters are typed while caps lock is on.
+        // 8. Beep when lowercase letters are typed while caps lock is on (not available yet).
         add(
-            SettingsControls.switchRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_keyboard_beep_lowercase_capslock),
-                draft.getBoolean("beepForLowercaseWithCapslock", true),
-            ) { draft.set("beepForLowercaseWithCapslock", it) },
+                SettingsControls.switchRow(
+                    context,
+                    context.getString(R.string.nvda_keyboard_beep_lowercase_capslock),
+                    draft.getBoolean("beepForLowercaseWithCapslock", true),
+                ) { draft.set("beepForLowercaseWithCapslock", it) },
+            ),
         )
 
-        // 9. Play a sound for spelling errors while typing.
+        // 9. Play a sound for spelling errors while typing (not available yet).
         add(
-            SettingsControls.switchRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_keyboard_alert_spelling_errors),
-                draft.getBoolean("alertForSpellingErrors", true),
-            ) { draft.set("alertForSpellingErrors", it) },
+                SettingsControls.switchRow(
+                    context,
+                    context.getString(R.string.nvda_keyboard_alert_spelling_errors),
+                    draft.getBoolean("alertForSpellingErrors", true),
+                ) { draft.set("alertForSpellingErrors", it) },
+            ),
         )
 
-        // 10. Handle keys that other applications inject.
+        // 10. Handle keys that other applications inject (not available yet).
         add(
-            SettingsControls.switchRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_keyboard_handle_injected_keys),
-                draft.getBoolean("handleInjectedKeys", true),
-            ) { draft.set("handleInjectedKeys", it) },
+                SettingsControls.switchRow(
+                    context,
+                    context.getString(R.string.nvda_keyboard_handle_injected_keys),
+                    draft.getBoolean("handleInjectedKeys", true),
+                ) { draft.set("handleInjectedKeys", it) },
+            ),
         )
 
-        // 11. Multiple key press timeout, from 100 to 20000 milliseconds. NVDA's label
-        // already ends with a colon and the numeric row adds one before the value, so the
-        // colon is trimmed here and the row puts it back where the value begins.
+        // 11. Multiple key press timeout (not available yet).
         val timeoutLabel = context.getString(R.string.nvda_keyboard_multi_press_timeout)
             .trimEnd()
             .removeSuffix(":")
         add(
-            SettingsControls.numericRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                timeoutLabel,
-                draft.getInt("multiPressTimeout", 500)
-                    .coerceIn(MULTI_PRESS_MIN, MULTI_PRESS_MAX),
-                MULTI_PRESS_MIN,
-                MULTI_PRESS_MAX,
-            ) { draft.set("multiPressTimeout", it) },
+                SettingsControls.numericRow(
+                    context,
+                    timeoutLabel,
+                    draft.getInt("multiPressTimeout", 500)
+                        .coerceIn(MULTI_PRESS_MIN, MULTI_PRESS_MAX),
+                    MULTI_PRESS_MIN,
+                    MULTI_PRESS_MAX,
+                ) { draft.set("multiPressTimeout", it) },
+            ),
         )
 
         return column

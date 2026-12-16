@@ -122,9 +122,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         try {
-            if (!Python.isStarted()) {
-                Python.start(AndroidPlatform(this))
-            }
+            DeviceStorage.ensurePythonStarted(this)
         } catch (t: Throwable) {
             state.text = getString(R.string.ui_service_off)
         }

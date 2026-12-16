@@ -166,8 +166,8 @@ class SettingsDraft private constructor(
             val values = LinkedHashMap<String, Any>()
             var error: String? = null
             try {
-                if (!Python.isStarted()) {
-                    Python.start(AndroidPlatform(context.applicationContext))
+                if (!org.talkingeye.nvda.DeviceStorage.ensurePythonStarted(context)) {
+                    throw IllegalStateException("Storage is still locked before first unlock")
                 }
                 val json = module().callAttr("get_settings").toString()
                 val data = JSONObject(json)

@@ -24,6 +24,9 @@ import org.talkingeye.nvda.SpeechLists
  */
 class PreferencesScreen : AppCompatActivity() {
 
+    private var rootScroll: ScrollView? = null
+    private var lastClickedButton: Button? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = getString(R.string.nvda_preferences_title)
@@ -35,12 +38,14 @@ class PreferencesScreen : AppCompatActivity() {
         }
 
         column.addView(
-            action(getString(R.string.nvda_preferences_settings)) {
+            action(getString(R.string.nvda_preferences_settings)) { btn ->
+                lastClickedButton = btn
                 startActivity(Intent(this@PreferencesScreen, NvdaSettingsActivity::class.java))
             },
         )
         column.addView(
-            action(getString(R.string.nvda_category_privacy_security)) {
+            action(getString(R.string.nvda_category_privacy_security)) { btn ->
+                lastClickedButton = btn
                 startActivity(
                     Intent(this@PreferencesScreen, NvdaSettingsActivity::class.java)
                         .putExtra(NvdaSettingsActivity.EXTRA_CATEGORY, "privacy_security"),
@@ -48,30 +53,42 @@ class PreferencesScreen : AppCompatActivity() {
             },
         )
         column.addView(
-            action(getString(R.string.settings_dictionaries)) {
+            action(getString(R.string.settings_dictionaries)) { btn ->
+                lastClickedButton = btn
                 chooseDictionary()
             },
         )
         column.addView(
-            action(getString(R.string.settings_symbol_pronunciation)) {
+            action(getString(R.string.settings_symbol_pronunciation)) { btn ->
+                lastClickedButton = btn
                 SpeechLists.showSymbols(this@PreferencesScreen)
             },
         )
         column.addView(
-            action(getString(R.string.nvda_preferences_gestures)) {
+            action(getString(R.string.nvda_preferences_gestures)) { btn ->
+                lastClickedButton = btn
                 openGestures()
             },
         )
 
-        setContentView(ScrollView(this).apply { addView(column) })
+        val scroll = ScrollView(this).apply { addView(column) }
+        rootScroll = scroll
+        setContentView(scroll)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        SettingsControls.restoreAccessibilityFocus(rootScroll, lastClickedButton)
     }
 
     /**
      * One menu entry. It is a button, so the screen reader announces its role and reads the
      * label from the resource instead of a hand-written description.
      */
-    private fun action(label: String, onClick: () -> Unit): Button =
-        SettingsControls.actionButton(this, label, onClick)
+    private fun action(label: String, onClick: (Button) -> Unit): Button =
+        SettingsControls.actionButton(this, label) {}.also { btn ->
+            btn.setOnClickListener { onClick(btn) }
+        }
 
     /**
      * NVDA keeps three speech dictionaries. The choice is the same three NVDA names, in

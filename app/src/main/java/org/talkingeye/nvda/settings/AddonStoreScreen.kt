@@ -649,9 +649,7 @@ class AddonStoreScreen(private val activity: AppCompatActivity) {
     /** Speak through NVDA, so a reason is heard and not just shown. */
     private fun say(text: String) {
         try {
-            if (!Python.isStarted()) {
-                Python.start(AndroidPlatform(activity.applicationContext))
-            }
+            org.talkingeye.nvda.DeviceStorage.ensurePythonStarted(activity.applicationContext)
             Python.getInstance().getModule("reader").callAttr("on_focus", text)
         } catch (problem: Throwable) {
             Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
@@ -659,9 +657,7 @@ class AddonStoreScreen(private val activity: AppCompatActivity) {
     }
 
     private fun runModule(name: String): String = try {
-        if (!Python.isStarted()) {
-            Python.start(AndroidPlatform(activity.applicationContext))
-        }
+        org.talkingeye.nvda.DeviceStorage.ensurePythonStarted(activity.applicationContext)
         Python.getInstance().getModule("reader").callAttr(name).toString()
     } catch (problem: Throwable) {
         "ERROR: " + problem

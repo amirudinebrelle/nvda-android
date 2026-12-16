@@ -1,5 +1,6 @@
 """Android speech driver for NVDA: takes speech from NVDA's speech layer and speaks it with the system engine."""
 
+import json
 import threading
 import traceback
 from collections import OrderedDict
@@ -39,8 +40,25 @@ def _notifyFinished(indexes: list[int]):
 		pass
 
 
+def _readBridgeEntries(rawJson: str, fallbackId: str, fallbackLabel: str) -> OrderedDict:
+	items = OrderedDict()
+	try:
+		parsed = json.loads(str(rawJson or "[]"))
+		for entry in parsed:
+			if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+				key = str(entry[0])
+				label = str(entry[1] or key)
+				if key:
+					items[key] = synthDriverHandler.VoiceInfo(key, label)
+	except Exception:
+		pass
+	if not items:
+		items[fallbackId] = synthDriverHandler.VoiceInfo(fallbackId, fallbackLabel)
+	return items
+
+
 class SynthDriver(synthDriverHandler.SynthDriver):
-	"""Android text to speech."""
+	"""Android text to speech with full engine (variant) and voice selection."""
 
 	name = "androidTts"
 	description = _("Android speech")
@@ -56,6 +74,8 @@ class SynthDriver(synthDriverHandler.SynthDriver):
 		self._lock = threading.RLock()
 		self._rate = 50
 		self._pitch = 50
+		self._voice = str(SpeechBridge.getCurrentVoice() or "default")
+		self._variant = str(SpeechBridge.getCurrentEngine() or "default")
 
 	@classmethod
 	def check(cls):
@@ -63,13 +83,18 @@ class SynthDriver(synthDriverHandler.SynthDriver):
 
 	supportedSettings = frozenset((
 		synthDriverHandler.SynthDriver.VoiceSetting(),
+		synthDriverHandler.SynthDriver.VariantSetting(),
 		synthDriverHandler.SynthDriver.RateSetting(),
 		synthDriverHandler.SynthDriver.PitchSetting(),
 	))
 
 	supportedCommands = frozenset((IndexCommand,))
 
-	_availableVoices = OrderedDict({"default": synthDriverHandler.VoiceInfo("default", "Android")})
+	def _get_availableVoices(self):
+		return _readBridgeEntries(SpeechBridge.getVoicesJson(), "default", "Android default")
+
+	def _get_availableVariants(self):
+		return _readBridgeEntries(SpeechBridge.getEnginesJson(), "default", "System default")
 
 	def speak(self, speechSequence):
 		indexes = []
@@ -129,10 +154,28 @@ class SynthDriver(synthDriverHandler.SynthDriver):
 			_reportFailure(traceback.format_exc().splitlines()[-1])
 
 	def _get_voice(self):
-		return "default"
+		current = str(SpeechBridge.getCurrentVoice() or self._voice or "default")
+		voices = self.availableVoices
+		return current if current in voices else next(iter(voices))
 
 	def _set_voice(self, value):
-		pass
+		self._voice = str(value or "default")
+		try:
+			SpeechBridge.setVoice(self._voice)
+		except Exception:
+			_reportFailure(traceback.format_exc().splitlines()[-1])
+
+	def _get_variant(self):
+		current = str(SpeechBridge.getCurrentEngine() or self._variant or "default")
+		variants = self.availableVariants
+		return current if current in variants else next(iter(variants))
+
+	def _set_variant(self, value):
+		self._variant = str(value or "default")
+		try:
+			SpeechBridge.setEngine(self._variant)
+		except Exception:
+			_reportFailure(traceback.format_exc().splitlines()[-1])
 
 	def _get_rate(self):
 		return self._rate

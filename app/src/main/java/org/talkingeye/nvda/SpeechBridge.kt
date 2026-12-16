@@ -45,5 +45,27 @@ object SpeechBridge {
     }
 
     @JvmStatic
+    fun getEnginesJson(): String = controller?.getEnginesJson() ?: "[]"
+
+    @JvmStatic
+    fun getVoicesJson(): String = controller?.getVoicesJson() ?: "[]"
+
+    @JvmStatic
+    fun setEngine(enginePkg: String) {
+        controller?.setEngine(enginePkg)
+    }
+
+    @JvmStatic
+    fun setVoice(voiceName: String) {
+        controller?.setVoice(voiceName)
+    }
+
+    @JvmStatic
+    fun getCurrentEngine(): String = controller?.getCurrentEngine() ?: "default"
+
+    @JvmStatic
+    fun getCurrentVoice(): String = controller?.getCurrentVoice() ?: "default"
+
+    @JvmStatic
     fun isAttached(): Boolean = controller != null
 }

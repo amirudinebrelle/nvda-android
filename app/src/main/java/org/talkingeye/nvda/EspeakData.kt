@@ -19,10 +19,11 @@ object EspeakData {
     @JvmStatic
     @Synchronized
     fun ensure(context: Context): String {
-        val target = File(context.filesDir, ASSET_DIR)
+        val baseDir = DeviceStorage.deviceFilesDir(context)
+        val target = File(baseDir, ASSET_DIR)
         if (File(target, MARKER).exists()) return target.absolutePath
 
-        val staging = File(context.filesDir, "$ASSET_DIR.new")
+        val staging = File(baseDir, "$ASSET_DIR.new")
         if (staging.exists()) {
             // Left over from an interrupted copy. It is ours, inside our own files dir.
             staging.deleteRecursively()
@@ -58,7 +59,7 @@ object EspeakData {
         if (target.exists()) {
             // A partial copy from an older version. Move it aside instead of deleting, so
             // nothing the user has is ever destroyed by a failed upgrade.
-            val old = File(context.filesDir, "$ASSET_DIR.old")
+            val old = File(baseDir, "$ASSET_DIR.old")
             if (old.exists()) old.deleteRecursively()
             target.renameTo(old)
         }
@@ -71,7 +72,8 @@ object EspeakData {
     }
 
     @JvmStatic
-    fun isReady(context: Context): Boolean = File(File(context.filesDir, ASSET_DIR), MARKER).exists()
+    fun isReady(context: Context): Boolean =
+        File(File(DeviceStorage.deviceFilesDir(context), ASSET_DIR), MARKER).exists()
 
     private fun isDirectory(context: Context, assetPath: String): Boolean {
         return try {

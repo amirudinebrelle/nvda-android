@@ -17,13 +17,13 @@ internal object LocaleHelper {
     private const val DEFAULT_LANGUAGE = "en"
 
     fun savedLanguage(context: Context): String =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        DeviceStorage.prefs(context, PREFS_NAME)
             .getString(KEY_NVDA_LANGUAGE, DEFAULT_LANGUAGE)
             .orEmpty()
             .ifBlank { DEFAULT_LANGUAGE }
 
     fun saveLanguage(context: Context, nvdaLang: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        DeviceStorage.prefs(context, PREFS_NAME)
             .edit()
             .putString(KEY_NVDA_LANGUAGE, nvdaLang.ifBlank { DEFAULT_LANGUAGE })
             .apply()

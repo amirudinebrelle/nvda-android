@@ -33,21 +33,40 @@ class EventQueue(
 
     private var pendingWindow: AccessibilityEvent? = null
     private var pendingWindowAt: Long = 0L
-    private var pendingInteractive: AccessibilityEvent? = null
-    private var pendingInteractiveAt: Long = 0L
+    private var pendingHover: AccessibilityEvent? = null
+    private var pendingHoverAt: Long = 0L
+    private val pendingFocus = ArrayDeque<Pair<AccessibilityEvent, Long>>()
+    private val pendingContent = ArrayDeque<Pair<AccessibilityEvent, Long>>()
+    private val pendingOther = ArrayDeque<Pair<AccessibilityEvent, Long>>()
     private var drainPosted = false
 
+    @Suppress("DEPRECATION")
+    private fun enqueueBounded(
+        queue: ArrayDeque<Pair<AccessibilityEvent, Long>>,
+        copy: AccessibilityEvent,
+        now: Long,
+        limit: Int,
+        droppedStats: IntArray,
+    ) {
+        if (queue.size >= limit) {
+            val evicted = queue.removeFirst()
+            droppedStats[0] = evicted.first.eventType
+            droppedStats[1] = (now - evicted.second).toInt()
+            evicted.first.recycle()
+        }
+        queue.addLast(copy to now)
+    }
+
     /**
-     * ينسخ الحدث قبل إرساله؛ لأن Android يعيد تدوير الكائن بعد انتهاء callback.
-     * تفصل بين أحداث تغيير النافذة وأحداث التفاعل السريعة حتى لا يسقط إعلان حوار بسبب تمرير الإصبع.
+     * Copies and routes events off the main thread without letting hover or touch events overwrite
+     * accessibility focus or window state transitions.
      */
     @Suppress("DEPRECATION")
     fun offer(event: AccessibilityEvent) {
         val copy = AccessibilityEvent.obtain(event)
-        val isWindowEvent = copy.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val type = copy.eventType
         val now = SystemClock.elapsedRealtime()
-        var droppedType = 0
-        var droppedAgeMs = 0L
+        val dropped = intArrayOf(0, 0)
         var shouldPostDrain = false
 
         synchronized(stateLock) {
@@ -56,22 +75,36 @@ class EventQueue(
                 return
             }
 
-            if (isWindowEvent) {
-                pendingWindow?.let {
-                    droppedType = it.eventType
-                    droppedAgeMs = now - pendingWindowAt
-                    it.recycle()
+            when (type) {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                    pendingWindow?.let {
+                        dropped[0] = it.eventType
+                        dropped[1] = (now - pendingWindowAt).toInt()
+                        it.recycle()
+                    }
+                    pendingWindow = copy
+                    pendingWindowAt = now
                 }
-                pendingWindow = copy
-                pendingWindowAt = now
-            } else {
-                pendingInteractive?.let {
-                    droppedType = it.eventType
-                    droppedAgeMs = now - pendingInteractiveAt
-                    it.recycle()
+                AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> {
+                    pendingHover?.let {
+                        dropped[0] = it.eventType
+                        dropped[1] = (now - pendingHoverAt).toInt()
+                        it.recycle()
+                    }
+                    pendingHover = copy
+                    pendingHoverAt = now
                 }
-                pendingInteractive = copy
-                pendingInteractiveAt = now
+                AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
+                AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
+                    enqueueBounded(pendingFocus, copy, now, MAX_FOCUS_QUEUE, dropped)
+                }
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                    enqueueBounded(pendingContent, copy, now, MAX_CONTENT_QUEUE, dropped)
+                }
+                else -> {
+                    enqueueBounded(pendingOther, copy, now, MAX_OTHER_QUEUE, dropped)
+                }
             }
 
             if (!drainPosted) {
@@ -80,50 +113,72 @@ class EventQueue(
             }
         }
 
-        if (droppedType != 0) {
-            DiagnosticLog.detailed("queue replaced stale eventType=$droppedType age=${droppedAgeMs}ms")
+        if (dropped[0] != 0) {
+            DiagnosticLog.detailed("queue replaced stale eventType=${dropped[0]} age=${dropped[1]}ms")
         }
 
         if (shouldPostDrain) {
             val accepted = handler.post(::drain)
             if (!accepted) {
-                var orphan: AccessibilityEvent? = null
                 synchronized(stateLock) {
-                    if (pendingWindow === copy) {
-                        orphan = pendingWindow
-                        pendingWindow = null
-                    } else if (pendingInteractive === copy) {
-                        orphan = pendingInteractive
-                        pendingInteractive = null
-                    }
+                    recycleAllLocked()
                     drainPosted = false
                 }
-                orphan?.recycle()
             }
         }
     }
 
-    /** يعمل على العامل الخلفي، ويستهلك أحداث النافذة أولاً ثم أحدث حدث تفاعلي. */
+    @Suppress("DEPRECATION")
+    private fun recycleAllLocked() {
+        pendingWindow?.recycle()
+        pendingWindow = null
+        pendingHover?.recycle()
+        pendingHover = null
+        while (pendingFocus.isNotEmpty()) pendingFocus.removeFirst().first.recycle()
+        while (pendingContent.isNotEmpty()) pendingContent.removeFirst().first.recycle()
+        while (pendingOther.isNotEmpty()) pendingOther.removeFirst().first.recycle()
+    }
+
+    /** Drains on the worker thread: window state first, then focus, then hover, then other. */
     @Suppress("DEPRECATION")
     private fun drain() {
         while (true) {
             var enqueuedAt = 0L
             val next = synchronized(stateLock) {
                 if (stopped) {
-                    pendingWindow?.recycle()
-                    pendingWindow = null
-                    pendingInteractive?.recycle()
-                    pendingInteractive = null
+                    recycleAllLocked()
                     drainPosted = false
                     null
                 } else {
-                    val current = pendingWindow ?: pendingInteractive
-                    if (pendingWindow != null) {
-                        pendingWindow = null
-                        enqueuedAt = pendingWindowAt
-                    } else {
-                        pendingInteractive = null
-                        enqueuedAt = pendingInteractiveAt
+                    val current = when {
+                        pendingWindow != null -> {
+                            val ev = pendingWindow
+                            pendingWindow = null
+                            enqueuedAt = pendingWindowAt
+                            ev
+                        }
+                        pendingFocus.isNotEmpty() -> {
+                            val pair = pendingFocus.removeFirst()
+                            enqueuedAt = pair.second
+                            pair.first
+                        }
+                        pendingHover != null -> {
+                            val ev = pendingHover
+                            pendingHover = null
+                            enqueuedAt = pendingHoverAt
+                            ev
+                        }
+                        pendingOther.isNotEmpty() -> {
+                            val pair = pendingOther.removeFirst()
+                            enqueuedAt = pair.second
+                            pair.first
+                        }
+                        pendingContent.isNotEmpty() -> {
+                            val pair = pendingContent.removeFirst()
+                            enqueuedAt = pair.second
+                            pair.first
+                        }
+                        else -> null
                     }
                     if (current == null) {
                         drainPosted = false
@@ -138,7 +193,7 @@ class EventQueue(
             try {
                 consumer(next)
             } catch (problem: Throwable) {
-                // لا نسمح لخطأ في معالجة حدث واحد بإسقاط خدمة قارئ الشاشة.
+                // Keep a single bad event from crashing the screen reader.
                 Log.e(TAG, "Event consumer failed", problem)
                 DiagnosticLog.add("Event consumer failed for type=$eventType: ${problem.javaClass.simpleName}")
             } finally {
@@ -149,16 +204,13 @@ class EventQueue(
         }
     }
 
-    /** يوقف العامل الخلفي ويحرر كل الأحداث والموارد. */
+    /** Stops the worker thread and recycles all queued events. */
     @Suppress("DEPRECATION")
     fun shutdown() {
         synchronized(stateLock) {
             if (stopped) return
             stopped = true
-            pendingWindow?.recycle()
-            pendingWindow = null
-            pendingInteractive?.recycle()
-            pendingInteractive = null
+            recycleAllLocked()
             drainPosted = false
         }
 
@@ -169,5 +221,8 @@ class EventQueue(
     private companion object {
         const val TAG = "TalkingEye"
         const val WORKER_NAME = "talkingeye-worker"
+        const val MAX_FOCUS_QUEUE = 4
+        const val MAX_CONTENT_QUEUE = 6
+        const val MAX_OTHER_QUEUE = 8
     }
 }

@@ -243,6 +243,67 @@ object SettingsControls {
             setOnClickListener { onClick() }
         }
 
+    /** Scroll to [target] (when inside [scrollView]) and move Accessibility Focus back to it cleanly. */
+    fun restoreAccessibilityFocus(scrollView: android.widget.ScrollView?, target: android.view.View?) {
+        target ?: return
+        target.post {
+            if (scrollView != null && target.windowToken != null) {
+                val rect = android.graphics.Rect()
+                target.getDrawingRect(rect)
+                try {
+                    scrollView.offsetDescendantRectToMyCoords(target, rect)
+                    val targetY = (rect.top - scrollView.height / 3).coerceAtLeast(0)
+                    scrollView.scrollTo(0, targetY)
+                } catch (_: Throwable) {
+                }
+            }
+            target.requestFocus()
+            target.performAccessibilityAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                null,
+            )
+            target.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+        }
+    }
+
+    /** Mark a desktop NVDA setting that is not implemented on Android yet. */
+    fun <T : android.view.View> markNotAvailableYet(context: Context, view: T): T {
+        val tag = context.getString(R.string.nvda_setting_not_available_yet)
+        val sep = context.getString(R.string.reader_separator)
+        when (view) {
+            is Button -> {
+                val base = view.text?.toString().orEmpty()
+                val text = if (base.isEmpty()) tag else "$base ($tag)"
+                view.text = text
+                view.contentDescription = if (base.isEmpty()) tag else "$base$sep$tag"
+                view.isEnabled = false
+                view.alpha = 0.65f
+            }
+            is LinearLayout -> {
+                for (i in 0 until view.childCount) {
+                    val child = view.getChildAt(i)
+                    if (child is TextView && child !is Button) {
+                        val base = child.text?.toString().orEmpty()
+                        child.text = if (base.isEmpty()) tag else "$base ($tag)"
+                    } else if (child is SeekBar) {
+                        val baseDesc = child.contentDescription?.toString().orEmpty()
+                        child.contentDescription = if (baseDesc.isEmpty()) tag else "$baseDesc$sep$tag"
+                        child.isEnabled = false
+                    }
+                    child.alpha = 0.65f
+                }
+            }
+            else -> {
+                val base = view.contentDescription?.toString().orEmpty()
+                view.contentDescription = if (base.isEmpty()) tag else "$base$sep$tag"
+                view.isEnabled = false
+                view.alpha = 0.65f
+            }
+        }
+        view.isFocusable = true
+        return view
+    }
+
     /** A little padding for the rows; the layout itself uses wraps and weights only. */
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).roundToInt()

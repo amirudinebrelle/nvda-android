@@ -5,6 +5,9 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * The audio side of the eSpeak NG driver.
@@ -26,6 +29,8 @@ object EspeakAudio {
     private const val MAX_REPAIRS = 3
     private const val LOG_INTERVAL_MS = 1000L
     private const val DRAIN_LIMIT_MS = 30_000L
+    /** Pause an idle low-latency track promptly after drain so HAL avoids ~180ms buffer timeouts. */
+    private const val STANDBY_DELAY_MS = 60L
 
     @Volatile
     private var track: AudioTrack? = null
@@ -48,7 +53,14 @@ object EspeakAudio {
     @Volatile
     private var generation = 0L
 
+    @Volatile
+    private var activitySeq = 0L
+
     private val stateLock = Any()
+    private val standbyExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "espeak-audio-standby").apply { isDaemon = true }
+    }
+    private var standbyTask: ScheduledFuture<*>? = null
 
     private var bytesWritten = 0L
     private var writeCalls = 0L
@@ -140,18 +152,19 @@ object EspeakAudio {
             DiagnosticLog.add("EspeakAudio open failed: $lastError")
             return false
         }
-        built.play()
         synchronized(stateLock) {
+            cancelStandbyLocked()
             track = built
-            paused = false
+            paused = true
             framesWritten = 0L
             generation++
+            activitySeq++
         }
         bytesWritten = 0L
         writeCalls = 0L
         rebuilds = 0
         repairs = 0
-        DiagnosticLog.add("EspeakAudio playing: playState=${built.playState}")
+        DiagnosticLog.add("EspeakAudio ready (standby): playState=${built.playState}")
         return true
     }
 
@@ -165,10 +178,13 @@ object EspeakAudio {
         var current: AudioTrack
         var gen: Long
         synchronized(stateLock) {
+            cancelStandbyLocked()
+            activitySeq++
             current = track ?: return 0
             gen = generation
             if (paused) {
-                current = resume(current, "write found the track paused") ?: return 0
+                current = wakeFromStandby(current, "write") ?: return 0
+                gen = generation
             }
         }
         var offset = 0
@@ -271,8 +287,14 @@ object EspeakAudio {
         synchronized(stateLock) {
             current = track ?: return
             gen = generation
+            if (framesWritten <= 0L || headOf(current) >= framesWritten) {
+                scheduleStandbyLocked(current, gen, activitySeq)
+                return
+            }
             if (paused) {
+                cancelStandbyLocked()
                 current = resume(current, "drain found the track paused") ?: return
+                gen = generation
             }
         }
         val deadline = System.currentTimeMillis() + DRAIN_LIMIT_MS
@@ -283,6 +305,11 @@ object EspeakAudio {
             }
             // Read the target every pass: a cancel resets it, and then there is nothing to wait for.
             if (headOf(current) >= framesWritten) {
+                synchronized(stateLock) {
+                    if (generation == gen && track === current) {
+                        scheduleStandbyLocked(current, gen, activitySeq)
+                    }
+                }
                 return
             }
             if (stateOf(current) != AudioTrack.STATE_INITIALIZED) {
@@ -318,19 +345,27 @@ object EspeakAudio {
     @Synchronized
     fun stop() {
         synchronized(stateLock) {
+            cancelStandbyLocked()
             val current = track ?: return
             generation++
-            // Everything already played out: touching the track here would only add a gap between
-            // announcements, which is what makes fast swiping sound choppy.
-            if (playStateOf(current) == AudioTrack.PLAYSTATE_PLAYING && headOf(current) >= framesWritten) {
+            activitySeq++
+            // Already drained: put an active track straight into standby rather than leaving it
+            // polling empty buffers, while skipping flush overhead.
+            if (headOf(current) >= framesWritten) {
                 framesWritten = 0L
+                if (!paused && playStateOf(current) == AudioTrack.PLAYSTATE_PLAYING) {
+                    try {
+                        current.pause()
+                    } catch (ignored: IllegalStateException) {
+                    }
+                }
+                paused = true
                 return
             }
             try {
                 current.pause()
                 current.flush()
-                current.play()
-                paused = false
+                paused = true
                 framesWritten = 0L
             } catch (problem: IllegalStateException) {
                 lastError = "stop: $problem"
@@ -341,20 +376,27 @@ object EspeakAudio {
     }
 
     @JvmStatic
+    fun currentGeneration(): Long = generation
+
+    @JvmStatic
     @Synchronized
     fun pause(switch: Boolean) {
-        val current = track ?: return
-        try {
-            if (switch) {
-                current.pause()
-                paused = true
-            } else {
-                current.play()
-                paused = false
+        synchronized(stateLock) {
+            cancelStandbyLocked()
+            activitySeq++
+            val current = track ?: return
+            try {
+                if (switch) {
+                    current.pause()
+                    paused = true
+                } else {
+                    current.play()
+                    paused = false
+                }
+            } catch (problem: IllegalStateException) {
+                lastError = "pause($switch): $problem"
+                report("EspeakAudio pause($switch) failed: $problem")
             }
-        } catch (problem: IllegalStateException) {
-            lastError = "pause($switch): $problem"
-            report("EspeakAudio pause($switch) failed: $problem")
         }
     }
 
@@ -402,6 +444,8 @@ object EspeakAudio {
 
     private fun closeInternal() {
         synchronized(stateLock) {
+            cancelStandbyLocked()
+            activitySeq++
             val current = track ?: return
             track = null
             paused = false
@@ -420,13 +464,55 @@ object EspeakAudio {
         }
     }
 
-    /** Resume a paused track, and if it will not resume, rebuild it. */
-    private fun resume(current: AudioTrack, why: String): AudioTrack? {
+    private fun cancelStandbyLocked() {
+        standbyTask?.cancel(false)
+        standbyTask = null
+    }
+
+    private fun scheduleStandbyLocked(targetTrack: AudioTrack, expectedGen: Long, expectedSeq: Long) {
+        cancelStandbyLocked()
+        standbyTask = standbyExecutor.schedule(
+            {
+                synchronized(stateLock) {
+                    if (
+                        track === targetTrack &&
+                        generation == expectedGen &&
+                        activitySeq == expectedSeq &&
+                        !paused &&
+                        headOf(targetTrack) >= framesWritten
+                    ) {
+                        try {
+                            if (playStateOf(targetTrack) == AudioTrack.PLAYSTATE_PLAYING) {
+                                targetTrack.pause()
+                            }
+                            paused = true
+                            DiagnosticLog.detailed("EspeakAudio standby pause after drain")
+                        } catch (ignored: IllegalStateException) {
+                        }
+                    }
+                }
+            },
+            STANDBY_DELAY_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    /** Resume from intentional standby without counting it as a failure repair. */
+    private fun wakeFromStandby(current: AudioTrack, why: String): AudioTrack? =
+        resumeInternal(current, why, countAsRepair = false)
+
+    /** Resume a paused track unexpectedly paused, and if it will not resume, rebuild it. */
+    private fun resume(current: AudioTrack, why: String): AudioTrack? =
+        resumeInternal(current, why, countAsRepair = true)
+
+    private fun resumeInternal(current: AudioTrack, why: String, countAsRepair: Boolean): AudioTrack? {
         try {
             current.play()
             paused = false
-            repairs++
-            logThrottled("resume", "EspeakAudio resumed: $why")
+            if (countAsRepair) {
+                repairs++
+                logThrottled("resume", "EspeakAudio resumed: $why")
+            }
             return current
         } catch (problem: Throwable) {
             lastError = "resume failed: $problem"

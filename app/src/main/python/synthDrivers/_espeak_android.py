@@ -30,9 +30,12 @@ def _filesDir():
 	if app is None:
 		return None
 	try:
-		return str(app.getFilesDir().getAbsolutePath())
+		return str(app.createDeviceProtectedStorageContext().getFilesDir().getAbsolutePath())
 	except Exception:
-		return None
+		try:
+			return str(app.getFilesDir().getAbsolutePath())
+		except Exception:
+			return None
 
 
 def _nativeLibraryDir():

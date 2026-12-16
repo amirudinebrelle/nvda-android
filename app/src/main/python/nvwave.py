@@ -72,6 +72,7 @@ class WavePlayer:
 			self.open()
 		payload = _asBytes(data, size)
 		if payload and self._open:
+			gen_before = int(EspeakAudio.currentGeneration())
 			try:
 				written = int(EspeakAudio.write(payload))
 			except Exception:
@@ -81,7 +82,7 @@ class WavePlayer:
 				"feed",
 				"WavePlayer.feed %d bytes, accepted %d, open=%r" % (len(payload), written, self._open),
 			)
-			if written < len(payload):
+			if written < len(payload) and int(EspeakAudio.currentGeneration()) == gen_before:
 				_diag.log_throttled(
 					"short-write",
 					"WavePlayer.feed dropped %d of %d bytes %s"

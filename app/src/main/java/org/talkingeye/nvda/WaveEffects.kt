@@ -3,12 +3,54 @@ package org.talkingeye.nvda
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Plays NVDA's short PCM WAV feedback sounds (start, exit, error, mode cues) independently of
  * [EspeakAudio], so interface chimes do not interrupt or stall active speech output.
  */
 object WaveEffects {
+
+    private const val TONE_SAMPLE_RATE = 22050
+    private const val BOUNDARY_DURATION_MS = 28
+    private const val BOUNDARY_AMPLITUDE = 0.22
+    private const val BOUNDARY_END_HZ = 330
+    private const val BOUNDARY_START_HZ = 240
+
+    private val endBoundaryPcm: ByteArray by lazy {
+        buildTonePcm(BOUNDARY_END_HZ, BOUNDARY_DURATION_MS, BOUNDARY_AMPLITUDE)
+    }
+
+    private val startBoundaryPcm: ByteArray by lazy {
+        buildTonePcm(BOUNDARY_START_HZ, BOUNDARY_DURATION_MS, BOUNDARY_AMPLITUDE)
+    }
+
+    /** Play a soft non-interrupting edge tick when object navigation reaches start or end. */
+    @JvmStatic
+    fun playBoundaryTick(forward: Boolean): Boolean =
+        playPcm(
+            pcm = if (forward) endBoundaryPcm else startBoundaryPcm,
+            sampleRate = TONE_SAMPLE_RATE,
+            channels = 1,
+            bitsPerSample = 16,
+            synchronous = false,
+        )
+
+    private fun buildTonePcm(freqHz: Int, durationMs: Int, amplitude: Double): ByteArray {
+        val sampleCount = ((TONE_SAMPLE_RATE * durationMs) / 1000).coerceAtLeast(1)
+        val pcm = ByteArray(sampleCount * 2)
+        for (i in 0 until sampleCount) {
+            val phase = 2.0 * PI * freqHz * i / TONE_SAMPLE_RATE
+            // Smooth Hann window avoids speaker clicks on very short earcons.
+            val envelope = 0.5 * (1.0 - kotlin.math.cos(2.0 * PI * i / (sampleCount - 1).coerceAtLeast(1)))
+            val sample = (sin(phase) * envelope * amplitude * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            pcm[i * 2] = (sample and 0xFF).toByte()
+            pcm[i * 2 + 1] = ((sample ushr 8) and 0xFF).toByte()
+        }
+        return pcm
+    }
 
     @JvmStatic
     fun playPcm(
@@ -78,12 +120,21 @@ object WaveEffects {
                     offset += wrote
                 }
                 DiagnosticLog.detailed("WaveEffects play len=$offset/${pcm.size} rate=$sampleRate ch=$channels dur=${durationMs}ms sync=$synchronous")
-                try {
-                    Thread.sleep(durationMs + 80L)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
+                val totalFrames = (offset / bytesPerFrame).toLong()
+                val deadline = System.currentTimeMillis() + durationMs + 150L
+                while (System.currentTimeMillis() < deadline) {
+                    val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                    if (head >= totalFrames) break
+                    try {
+                        Thread.sleep(10L)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
                 }
                 try {
+                    track.pause()
+                    track.flush()
                     track.stop()
                 } catch (_: Throwable) {
                 }

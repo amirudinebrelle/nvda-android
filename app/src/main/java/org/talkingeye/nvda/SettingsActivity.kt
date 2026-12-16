@@ -67,6 +67,12 @@ class SettingsActivity : AppCompatActivity() {
     private var applying = false
     private var loaded = false
     private var currentSymbolLevel = 0
+    private var rootScrollView: ScrollView? = null
+    private var lastFocusedKey: String? = null
+    private val keyedViews = HashMap<String, android.view.View>()
+    private var gestureSearchQuery: String = ""
+    private var gesturesRootColumn: LinearLayout? = null
+    private val lastMenuChildByParent = HashMap<String, String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -229,7 +235,9 @@ class SettingsActivity : AppCompatActivity() {
             addView(closeButton)
         }
 
-        setContentView(ScrollView(this).apply { addView(column) })
+        val scroll = ScrollView(this).apply { addView(column) }
+        rootScrollView = scroll
+        setContentView(scroll)
 
         rateBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -603,7 +611,8 @@ class SettingsActivity : AppCompatActivity() {
                     text = backLabel
                     contentDescription = backLabel
                     setOnClickListener {
-                        menuPath.removeAt(menuPath.size - 1)
+                        val leavingId = menuPath.removeAt(menuPath.size - 1)
+                        lastFocusedKey = "menu:$leavingId"
                         rebuild()
                     }
                 },
@@ -633,17 +642,19 @@ class SettingsActivity : AppCompatActivity() {
                     )
                     continue
                 }
-                column.addView(
-                    Button(this).apply {
-                        val subLabel = getString(R.string.settings_submenu, title)
-                        text = subLabel
-                        contentDescription = subLabel
-                        setOnClickListener {
-                            menuPath.add(id)
-                            rebuild()
-                        }
-                    },
-                )
+                val subBtn = Button(this).apply {
+                    val subLabel = getString(R.string.settings_submenu, title)
+                    text = subLabel
+                    contentDescription = subLabel
+                    setOnClickListener {
+                        lastMenuChildByParent[here] = "menu:$id"
+                        lastFocusedKey = "menu:$id"
+                        menuPath.add(id)
+                        rebuild()
+                    }
+                }
+                keyedViews["menu:$id"] = subBtn
+                column.addView(subBtn)
                 continue
             }
             val sentence = if (kind == "unavailable") {
@@ -651,23 +662,24 @@ class SettingsActivity : AppCompatActivity() {
             } else {
                 title
             }
-            column.addView(
-                Button(this).apply {
-                    text = sentence
-                    contentDescription = sentence
-                    // Keep unported NVDA menu items clickable so tapping speaks their status/reason
-                    // instead of appearing unresponsive under Touch Exploration.
-                    isEnabled = true
-                    setOnClickListener {
-                        when (kind) {
-                            "section" -> openSection(target)
-                            "command" -> runCommand(target)
-                            "info" -> say(runModule("get_about"))
-                            else -> say(sentence)
-                        }
+            val itemBtn = Button(this).apply {
+                text = sentence
+                contentDescription = sentence
+                // Keep unported NVDA menu items clickable so tapping speaks their status/reason
+                // instead of appearing unresponsive under Touch Exploration.
+                isEnabled = true
+                setOnClickListener {
+                    lastFocusedKey = "menu:$id"
+                    when (kind) {
+                        "section" -> openSection(target)
+                        "command" -> runCommand(target)
+                        "info" -> say(runModule("get_about"))
+                        else -> say(sentence)
                     }
-                },
-            )
+                }
+            }
+            keyedViews["menu:$id"] = itemBtn
+            column.addView(itemBtn)
         }
     }
 
@@ -678,13 +690,12 @@ class SettingsActivity : AppCompatActivity() {
             recreate()
             return
         }
+        keyedViews.clear()
         root.removeAllViews()
         addMenuRows(root)
-        val first = if (root.childCount > 0) root.getChildAt(0) else null
-        first?.post {
-            first.requestFocus()
-            first.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
-        }
+        val restored = lastFocusedKey?.let { keyedViews[it] }
+            ?: if (root.childCount > 0) root.getChildAt(0) else null
+        org.talkingeye.nvda.settings.SettingsControls.restoreAccessibilityFocus(rootScrollView, restored)
     }
 
     private fun openSection(section: String) {
@@ -741,6 +752,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun addGestureRows(column: LinearLayout) {
+        gesturesRootColumn = column
+        keyedViews.clear()
+        column.removeAllViews()
         val sdk = android.os.Build.VERSION.SDK_INT
         val commands = commands()
         val layout = GesturePrefs.touchLayout(this)
@@ -751,52 +765,57 @@ class SettingsActivity : AppCompatActivity() {
         val modeLabel = getString(
             if (mode == GesturePrefs.MODE_TEXT) R.string.nvda_touch_mode_text else R.string.nvda_touch_mode_object,
         )
-        column.addView(
-            Button(this).apply {
-                text = getString(R.string.nvda_touch_layout) + " " + layoutLabel
+        val layoutBtn = Button(this).apply {
+            text = getString(R.string.nvda_touch_layout) + " " + layoutLabel
+            contentDescription = text
+            setOnClickListener {
+                lastFocusedKey = "gesture_layout"
+                val options = arrayOf(
+                    getString(R.string.nvda_touch_layout_talkback),
+                    getString(R.string.nvda_touch_layout_nvda),
+                )
+                val ids = arrayOf(GesturePrefs.LAYOUT_TALKBACK, GesturePrefs.LAYOUT_NVDA)
+                AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle(R.string.nvda_touch_layout)
+                    .setSingleChoiceItems(options, ids.indexOf(layout)) { dialog, which ->
+                        GesturePrefs.setTouchLayout(this@SettingsActivity, ids[which])
+                        ReaderService.notifyServiceFlagsChanged()
+                        dialog.dismiss()
+                        refreshGesturesInPlace()
+                    }
+                    .setNegativeButton(R.string.settings_cancel, null)
+                    .show()
+            }
+        }
+        keyedViews["gesture_layout"] = layoutBtn
+        column.addView(layoutBtn)
+
+        if (layout == GesturePrefs.LAYOUT_NVDA) {
+            val modeBtn = Button(this).apply {
+                text = getString(R.string.nvda_touch_mode) + " " + modeLabel
                 contentDescription = text
                 setOnClickListener {
+                    lastFocusedKey = "gesture_mode"
                     val options = arrayOf(
-                        getString(R.string.nvda_touch_layout_talkback),
-                        getString(R.string.nvda_touch_layout_nvda),
+                        getString(R.string.nvda_touch_mode_object),
+                        getString(R.string.nvda_touch_mode_text),
                     )
-                    val ids = arrayOf(GesturePrefs.LAYOUT_TALKBACK, GesturePrefs.LAYOUT_NVDA)
+                    val ids = arrayOf(GesturePrefs.MODE_OBJECT, GesturePrefs.MODE_TEXT)
                     AlertDialog.Builder(this@SettingsActivity)
-                        .setTitle(R.string.nvda_touch_layout)
-                        .setSingleChoiceItems(options, ids.indexOf(layout)) { dialog, which ->
-                            GesturePrefs.setTouchLayout(this@SettingsActivity, ids[which])
+                        .setTitle(R.string.nvda_touch_mode)
+                        .setSingleChoiceItems(options, ids.indexOf(mode)) { dialog, which ->
+                            GesturePrefs.setTouchMode(this@SettingsActivity, ids[which])
                             dialog.dismiss()
-                            recreate()
+                            refreshGesturesInPlace()
                         }
                         .setNegativeButton(R.string.settings_cancel, null)
                         .show()
                 }
-            },
-        )
-        if (layout == GesturePrefs.LAYOUT_NVDA) {
-            column.addView(
-                Button(this).apply {
-                    text = getString(R.string.nvda_touch_mode) + " " + modeLabel
-                    contentDescription = text
-                    setOnClickListener {
-                        val options = arrayOf(
-                            getString(R.string.nvda_touch_mode_object),
-                            getString(R.string.nvda_touch_mode_text),
-                        )
-                        val ids = arrayOf(GesturePrefs.MODE_OBJECT, GesturePrefs.MODE_TEXT)
-                        AlertDialog.Builder(this@SettingsActivity)
-                            .setTitle(R.string.nvda_touch_mode)
-                            .setSingleChoiceItems(options, ids.indexOf(mode)) { dialog, which ->
-                                GesturePrefs.setTouchMode(this@SettingsActivity, ids[which])
-                                dialog.dismiss()
-                                recreate()
-                            }
-                            .setNegativeButton(R.string.settings_cancel, null)
-                            .show()
-                    }
-                },
-            )
+            }
+            keyedViews["gesture_mode"] = modeBtn
+            column.addView(modeBtn)
         }
+
         val available = GestureCatalog.gestures.count { GestureSupport.gestureReason(it, sdk) == null }
         column.addView(
             TextView(this).apply {
@@ -805,70 +824,201 @@ class SettingsActivity : AppCompatActivity() {
                 textSize = 18f
             },
         )
-        var group = -1
-        for (gesture in GestureCatalog.gestures) {
-            if (gesture.group != group) {
-                group = gesture.group
-                column.addView(
-                    TextView(this@SettingsActivity).apply {
-                        text = GestureCatalog.groups(this@SettingsActivity).getOrElse(group) { "" }
-                        textSize = 18f
-                    },
-                )
-            }
-            val reason = GestureSupport.gestureReason(gesture, sdk, this)
-            val assigned = commandLabel(commands, GesturePrefs.commandFor(this, gesture.id, layout, mode))
-            val title = gesture.title(this)
-            val sentence = if (reason != null) {
-                getString(R.string.settings_unavailable_item, title, reason)
-            } else {
-                title + ": " + if (assigned.isEmpty()) {
-                    getString(R.string.settings_gesture_unassigned)
-                } else {
-                    assigned
+
+        val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val searchBox = EditText(this).apply {
+            hint = getString(R.string.settings_search_gestures)
+            contentDescription = getString(R.string.settings_search_gestures)
+            setSingleLine(true)
+            setText(gestureSearchQuery)
+        }
+        column.addView(searchBox)
+        column.addView(listContainer)
+
+        fun renderList(query: String) {
+            listContainer.removeAllViews()
+            val q = query.trim().lowercase()
+            var group = -1
+            var matched = 0
+            for (gesture in GestureCatalog.gestures) {
+                val reason = GestureSupport.gestureReason(gesture, sdk, this)
+                val assignedId = GesturePrefs.commandFor(this, gesture.id, layout, mode)
+                val assigned = commandLabel(commands, assignedId)
+                val title = gesture.title(this)
+                val groupName = GestureCatalog.groups(this@SettingsActivity).getOrElse(gesture.group) { "" }
+                if (q.isNotEmpty()) {
+                    val hay = "$title $assigned $assignedId ${gesture.id} $groupName".lowercase()
+                    if (!hay.contains(q)) continue
                 }
-            }
-            column.addView(
-                Button(this).apply {
+                matched++
+                if (gesture.group != group) {
+                    group = gesture.group
+                    listContainer.addView(
+                        TextView(this@SettingsActivity).apply {
+                            text = groupName
+                            textSize = 18f
+                            isFocusable = true
+                            setPadding(0, 12, 0, 4)
+                        },
+                    )
+                }
+                val sentence = if (reason != null) {
+                    getString(R.string.settings_unavailable_item, title, reason)
+                } else {
+                    title + ": " + if (assigned.isEmpty()) {
+                        getString(R.string.settings_gesture_unassigned)
+                    } else {
+                        assigned
+                    }
+                }
+                val rowBtn = Button(this).apply {
                     text = sentence
                     contentDescription = sentence
                     isEnabled = reason == null
-                    setOnClickListener { chooseGestureAction(gesture, layout, mode) }
-                },
-            )
+                    setOnClickListener {
+                        lastFocusedKey = "gesture:${gesture.id}"
+                        chooseGestureAction(gesture, layout, mode)
+                    }
+                }
+                keyedViews["gesture:${gesture.id}"] = rowBtn
+                listContainer.addView(rowBtn)
+            }
+            if (matched == 0) {
+                listContainer.addView(
+                    TextView(this).apply {
+                        text = getString(R.string.settings_no_matches)
+                        textSize = 18f
+                        isFocusable = true
+                        setPadding(0, 12, 0, 12)
+                    },
+                )
+            }
         }
+
+        searchBox.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                gestureSearchQuery = s?.toString().orEmpty()
+                renderList(gestureSearchQuery)
+            }
+        })
+
+        renderList(gestureSearchQuery)
         column.addView(
             Button(this).apply {
                 text = getString(R.string.settings_reset_gestures)
                 setOnClickListener {
+                    lastFocusedKey = "gesture_reset"
                     GesturePrefs.reset(this@SettingsActivity, layout)
-                    recreate()
+                    refreshGesturesInPlace()
                 }
-            },
+            }.also { keyedViews["gesture_reset"] = it },
         )
     }
 
-    /** Pick what a gesture does. Only actions this app can really perform are listed. */
+    private fun refreshGesturesInPlace() {
+        val column = gesturesRootColumn ?: run {
+            recreate()
+            return
+        }
+        addGestureRows(column)
+        val target = lastFocusedKey?.let { keyedViews[it] }
+        org.talkingeye.nvda.settings.SettingsControls.restoreAccessibilityFocus(rootScrollView, target)
+    }
+
+    /** Pick what a gesture does, with live search box and focus restoration. */
     private fun chooseGestureAction(gesture: GestureInfo, layout: String, mode: String) {
-        val names = ArrayList<String>()
-        val ids = ArrayList<String>()
-        names.add(getString(R.string.settings_gesture_unassigned))
-        ids.add(GestureCatalog.UNASSIGNED)
+        val allNames = ArrayList<String>()
+        val allIds = ArrayList<String>()
+        allNames.add(getString(R.string.settings_gesture_unassigned))
+        allIds.add(GestureCatalog.UNASSIGNED)
         val commands = commands()
-        for ((id, value) in commands) {
-            ids.add(id)
-            names.add(commandLabel(commands, id))
+        for ((id, _) in commands) {
+            allIds.add(id)
+            allNames.add(commandLabel(commands, id))
         }
         val current = GesturePrefs.commandFor(this, gesture.id, layout, mode)
-        AlertDialog.Builder(this)
-            .setTitle(gesture.title(this))
-            .setSingleChoiceItems(names.toTypedArray(), ids.indexOf(current)) { dialog, which ->
-                GesturePrefs.assign(this, gesture.id, ids[which], layout, mode)
-                dialog.dismiss()
-                recreate()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = org.talkingeye.nvda.settings.SettingsControls.dp(this@SettingsActivity, 12)
+            setPadding(pad, pad, pad, 0)
+        }
+        val searchField = EditText(this).apply {
+            hint = getString(R.string.settings_search_functions)
+            contentDescription = getString(R.string.settings_search_functions)
+            setSingleLine(true)
+        }
+        val listView = android.widget.ListView(this).apply {
+            choiceMode = android.widget.ListView.CHOICE_MODE_SINGLE
+        }
+        container.addView(
+            searchField,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        container.addView(
+            listView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                org.talkingeye.nvda.settings.SettingsControls.dp(this, 360),
+            ),
+        )
+
+        var filteredIds = ArrayList<String>()
+        var filteredNames = ArrayList<String>()
+        fun updateFilter(query: String) {
+            val q = query.trim().lowercase()
+            filteredIds = ArrayList()
+            filteredNames = ArrayList()
+            for (i in allIds.indices) {
+                val id = allIds[i]
+                val name = allNames[i]
+                if (q.isEmpty() || name.lowercase().contains(q) || id.lowercase().contains(q)) {
+                    filteredIds.add(id)
+                    filteredNames.add(name)
+                }
             }
+            val adapter = android.widget.ArrayAdapter(
+                this,
+                android.R.layout.simple_list_item_single_choice,
+                filteredNames,
+            )
+            listView.adapter = adapter
+            val checkedIdx = filteredIds.indexOf(current)
+            if (checkedIdx >= 0) {
+                listView.setItemChecked(checkedIdx, true)
+                listView.setSelection(checkedIdx)
+            }
+        }
+
+        updateFilter("")
+        searchField.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                updateFilter(s?.toString().orEmpty())
+            }
+        })
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(gesture.title(this))
+            .setView(container)
             .setNegativeButton(R.string.settings_cancel, null)
-            .show()
+            .create()
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            if (position in filteredIds.indices) {
+                GesturePrefs.assign(this, gesture.id, filteredIds[position], layout, mode)
+                lastFocusedKey = "gesture:${gesture.id}"
+                dialog.dismiss()
+                refreshGesturesInPlace()
+            }
+        }
+        dialog.show()
     }
 
     private fun load() {
@@ -1199,13 +1349,14 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!Python.isStarted()) {
-            try {
-                Python.start(AndroidPlatform(this))
-            } catch (problem: Throwable) {
-                Toast.makeText(this, R.string.settings_needs_reader, Toast.LENGTH_LONG).show()
-                return
-            }
+        val key = lastFocusedKey
+        val target = key?.let { keyedViews[it] }
+        if (target != null) {
+            org.talkingeye.nvda.settings.SettingsControls.restoreAccessibilityFocus(rootScrollView, target)
+        }
+        if (!DeviceStorage.ensurePythonStarted(this)) {
+            Toast.makeText(this, R.string.settings_needs_reader, Toast.LENGTH_LONG).show()
+            return
         }
         if (!loaded) {
             loaded = true

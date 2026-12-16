@@ -17,6 +17,7 @@ import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 object DiagnosticLog {
 
@@ -59,6 +60,15 @@ object DiagnosticLog {
     private var lastLineElapsedMs: Long = -1L
 
     private val lock = Any()
+    private val fileLock = Any()
+    private val writeExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "talkingeye-log").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+        }
+    }
+    private val pendingWrites = ArrayDeque<String>()
+    private var flushScheduled = false
     private val lines = ArrayDeque<String>()
     private val lineFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val reportFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -71,16 +81,42 @@ object DiagnosticLog {
         val ctx = context.applicationContext
         appContext = ctx
         currentLevel = LogLevel.fromKey(
-            ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getString(KEY_LOG_LEVEL, null),
+            DeviceStorage.prefs(ctx, PREFS_FILE).getString(KEY_LOG_LEVEL, null),
         )
-        if (writer != null) {
-            return
+        synchronized(fileLock) {
+            if (writer != null) {
+                return
+            }
+            openWriterLocked(context, rotateExisting = true, header = "---- app started " + reportFormat.format(Date()) + " ----")
         }
+    }
+
+    /** Switch from Direct Boot DE log file to full unlocked storage once user unlocks. */
+    fun onUserUnlocked(context: Context) {
+        val ctx = context.applicationContext ?: context
+        appContext = ctx
+        synchronized(fileLock) {
+            val target = logFile(ctx)
+            if (activeFile?.absolutePath == target.absolutePath && writer != null) return
+            try {
+                writer?.flush()
+                writer?.close()
+            } catch (_: Throwable) {
+            }
+            writer = null
+            openWriterLocked(ctx, rotateExisting = false, header = "---- user unlocked, continuing log ----")
+        }
+    }
+
+    @Volatile
+    private var activeFile: File? = null
+
+    private fun openWriterLocked(context: Context, rotateExisting: Boolean, header: String) {
         try {
             val file = logFile(context)
             file.parentFile?.mkdirs()
             val previous = File(file.parentFile, PREVIOUS_FILE)
-            if (file.exists()) {
+            if (rotateExisting && file.exists()) {
                 try {
                     if (previous.exists()) {
                         previous.delete()
@@ -90,22 +126,26 @@ object DiagnosticLog {
                 }
             }
             writer = BufferedWriter(OutputStreamWriter(FileOutputStream(file, true), "UTF-8"))
-            write("---- app started " + reportFormat.format(Date()) + " ----")
+            activeFile = file
+            write(header)
         } catch (problem: Throwable) {
             writer = null
         }
     }
 
-    /** Where this run's log is: an ordinary file, at a path that does not change. */
-    fun logFile(context: Context): File {
-        val base = context.getExternalFilesDir(null) ?: context.filesDir
-        return File(File(base, LOG_DIR), LOG_FILE)
-    }
+    /** Where this run's log is: DE storage Before First Unlock, external/app files after unlock. */
+    private fun logBaseDir(context: Context): File =
+        if (!DeviceStorage.isUserUnlocked(context)) {
+            DeviceStorage.deviceFilesDir(context)
+        } else {
+            context.getExternalFilesDir(null) ?: context.filesDir
+        }
 
-    fun previousLogFile(context: Context): File {
-        val base = context.getExternalFilesDir(null) ?: context.filesDir
-        return File(File(base, LOG_DIR), PREVIOUS_FILE)
-    }
+    fun logFile(context: Context): File =
+        File(File(logBaseDir(context), LOG_DIR), LOG_FILE)
+
+    fun previousLogFile(context: Context): File =
+        File(File(logBaseDir(context), LOG_DIR), PREVIOUS_FILE)
 
     /** The copy in the phone's Download folder, so it can be attached in any app. */
     fun downloadCopy(): File = File(
@@ -125,14 +165,47 @@ object DiagnosticLog {
     }
 
     private fun write(text: String) {
-        try {
-            val out = writer ?: return
-            synchronized(lock) {
-                out.write(text)
-                out.write("\n")
-                out.flush()
+        if (writer == null) return
+        val shouldSchedule: Boolean
+        synchronized(pendingWrites) {
+            pendingWrites.addLast(text)
+            while (pendingWrites.size > MAX_LINES) {
+                pendingWrites.removeFirst()
             }
-        } catch (problem: Throwable) {
+            shouldSchedule = !flushScheduled
+            if (shouldSchedule) {
+                flushScheduled = true
+            }
+        }
+        if (shouldSchedule) {
+            writeExecutor.execute(::drainDiskWrites)
+        }
+    }
+
+    private fun drainDiskWrites() {
+        val batch = ArrayList<String>(32)
+        while (true) {
+            batch.clear()
+            synchronized(pendingWrites) {
+                while (pendingWrites.isNotEmpty()) {
+                    batch.add(pendingWrites.removeFirst())
+                }
+                if (batch.isEmpty()) {
+                    flushScheduled = false
+                    return
+                }
+            }
+            try {
+                synchronized(fileLock) {
+                    val out = writer ?: return
+                    for (line in batch) {
+                        out.write(line)
+                        out.newLine()
+                    }
+                    out.flush()
+                }
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -146,7 +219,7 @@ object DiagnosticLog {
     fun setLevel(levelKey: String) {
         val parsed = LogLevel.fromKey(levelKey)
         currentLevel = parsed
-        appContext?.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+        appContext?.let { DeviceStorage.prefs(it, PREFS_FILE) }
             ?.edit()
             ?.putString(KEY_LOG_LEVEL, parsed.key)
             ?.apply()
@@ -163,7 +236,7 @@ object DiagnosticLog {
         val ctx = appContext
         if (ctx != null) {
             currentLevel = LogLevel.fromKey(
-                ctx.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                DeviceStorage.prefs(ctx, PREFS_FILE)
                     .getString(KEY_LOG_LEVEL, currentLevel.key),
             )
         }
@@ -286,6 +359,11 @@ object DiagnosticLog {
     fun clearAll(context: Context) {
         synchronized(lock) {
             lines.clear()
+        }
+        synchronized(pendingWrites) {
+            pendingWrites.clear()
+        }
+        synchronized(fileLock) {
             try {
                 writer?.close()
             } catch (_: Throwable) {
@@ -306,7 +384,7 @@ object DiagnosticLog {
     fun rememberCrash(context: Context, details: String) {
         try {
             val stamp = synchronized(lock) { reportFormat.format(Date()) }
-            val file = File(context.filesDir, CRASH_HISTORY_FILE)
+            val file = File(DeviceStorage.deviceFilesDir(context), CRASH_HISTORY_FILE)
             val existing = if (file.exists()) file.readText() else ""
             val combined = existing + "---- crash seen at " + stamp + " ----\n" + details + "\n"
             file.writeText(combined.takeLast(MAX_HISTORY_CHARS))
@@ -385,7 +463,7 @@ object DiagnosticLog {
 
     private fun readCrashHistory(context: Context): String {
         return try {
-            val file = File(context.filesDir, CRASH_HISTORY_FILE)
+            val file = File(DeviceStorage.deviceFilesDir(context), CRASH_HISTORY_FILE)
             if (file.exists()) file.readText() else "none\n"
         } catch (problem: Throwable) {
             "unreadable\n"

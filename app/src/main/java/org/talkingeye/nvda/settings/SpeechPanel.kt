@@ -156,8 +156,20 @@ object SpeechPanel {
                         val opts = fetchSynthOptions(nextSynth)
                         val nextVoices = opts.first
                         val nextVariants = opts.second
-                        val nextVoice = nextVoices.firstOrNull()?.first.orEmpty()
-                        val nextVariant = nextVariants.firstOrNull()?.first.orEmpty()
+                        val nextVoice = if (nextSynth == "androidTts") {
+                            org.talkingeye.nvda.SpeechBridge.getCurrentVoice().takeIf { v ->
+                                nextVoices.any { it.first == v }
+                            } ?: nextVoices.firstOrNull()?.first.orEmpty()
+                        } else {
+                            nextVoices.firstOrNull()?.first.orEmpty()
+                        }
+                        val nextVariant = if (nextSynth == "androidTts") {
+                            org.talkingeye.nvda.SpeechBridge.getCurrentEngine().takeIf { v ->
+                                nextVariants.any { it.first == v }
+                            } ?: nextVariants.firstOrNull()?.first.orEmpty()
+                        } else {
+                            nextVariants.firstOrNull()?.first.orEmpty()
+                        }
                         draft.set("voice", nextVoice)
                         draft.set("variant", nextVariant)
                         updateVoiceChoices(nextVoices, nextVoice)
@@ -180,13 +192,24 @@ object SpeechPanel {
         updateVoiceChoices = voiceRow.second
         add(voiceRow.first)
 
-        // 3. Variant.
+        // 3. Variant (or installed Android TTS engine when androidTts is selected).
         val variantRow = dynamicSingleChoiceRow(
             context,
             context.getString(R.string.nvda_speech_variant),
             listPairs(draft.get("variants")),
             draft.getString("variant", ""),
-        ) { draft.set("variant", it) }
+        ) { chosen ->
+            draft.set("variant", chosen)
+            if (draft.getString("synth", "") == "androidTts") {
+                org.talkingeye.nvda.SpeechBridge.setEngine(chosen)
+                column.postDelayed({
+                    val refreshed = fetchSynthOptions("androidTts").first
+                    val nextVoice = refreshed.firstOrNull()?.first.orEmpty()
+                    draft.set("voice", nextVoice)
+                    updateVoiceChoices(refreshed, nextVoice)
+                }, 400L)
+            }
+        }
         updateVariantChoices = variantRow.second
         add(variantRow.first)
 
@@ -302,11 +325,14 @@ object SpeechPanel {
 
         // 14. Trust the voice's language for characters and symbols.
         add(
-            SettingsControls.switchRow(
+            SettingsControls.markNotAvailableYet(
                 context,
-                context.getString(R.string.nvda_speech_trust_voice),
-                draft.getBoolean("trustVoiceLanguage", true),
-            ) { draft.set("trustVoiceLanguage", it) },
+                SettingsControls.switchRow(
+                    context,
+                    context.getString(R.string.nvda_speech_trust_voice),
+                    draft.getBoolean("trustVoiceLanguage", true),
+                ) { draft.set("trustVoiceLanguage", it) },
+            ),
         )
 
         // 15. Unicode normalization: default, enabled or disabled, as NVDA's feature flag.
