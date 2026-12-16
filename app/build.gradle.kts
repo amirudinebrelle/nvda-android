@@ -77,6 +77,9 @@ android {
         viewBinding = true
         
     }
+    androidResources {
+        noCompress += listOf("onnx", "ort")
+    }
     packaging {
         resources {
             resources.excludes.add("/META-INF/{AL2.0,LGPL2.1}")
@@ -154,4 +157,8 @@ dependencies {
     implementation(libs.android.material)
     implementation(libs.androidx.startup.runtime)
     implementation(libs.androidx.interpolator)
+    implementation(libs.onnxruntime.android)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.onnxruntime.jvm)
 }
