@@ -46,6 +46,10 @@
     <!-- Status wording from the spec: «لم يُنقل بعد» / «لا ينطبق». -->
     <string name="nvda_status_not_ported">لم يُنقل بعد</string>
     <string name="nvda_status_not_applicable">لا ينطبق</string>
+    <string name="nvda_setting_not_available_yet">غير متاح بعد على أندرويد</string>
+    <string name="settings_search_gestures">ابحث عن إيماءة أو وظيفة...</string>
+    <string name="settings_search_functions">ابحث عن وظيفة...</string>
+    <string name="settings_no_matches">لم يتم العثور على نتائج مطابقة.</string>
 
     <!-- Reasons, verbatim from the spec. -->
     <string name="nvda_reason_general">اللغة، حفظ الإعدادات عند الخروج، فحص التحديثات.</string>
@@ -84,6 +88,34 @@
     <string name="nvda_touch_mode_object">وضع الكائن</string>
     <string name="nvda_touch_mode_text">وضع النص</string>
     <string name="nvda_touch_read_status_bar">قراءة شريط الحالة (البطارية، الإشارة، الساعة)</string>
+    <string name="nvda_touch_speak_positions">نطق موضع العنصر في القوائم والشبكات (مثل 2 من 5)</string>
+    <string name="nvda_touch_two_finger_drag_scroll">التمرير المستمر بالسحب بإصبعين (تخطيط TalkBack، أندرويد 12+)</string>
+    <string name="nvda_touch_scroll_step_mode">مقدار خطوة التمرير بالإيماءة:</string>
+    <string name="nvda_touch_scroll_step_stage">على مراحل (سلس وتدريجي)</string>
+    <string name="nvda_touch_scroll_step_page">صفحة شاشة كاملة</string>
+    <string name="nvda_touch_scroll_announce_mode">الإعلان أثناء التمرير:</string>
+    <string name="nvda_touch_scroll_announce_focused">العنصر المركّز (افتراضي)</string>
+    <string name="nvda_touch_scroll_announce_range">نطاق العناصر (مثل من 2 إلى 5)</string>
+    <string name="nvda_touch_scroll_announce_both">العنصر المركّز والنطاق معاً</string>
+    <string name="nvda_touch_scroll_announce_none">إيقاف</string>
+    <string name="nvda_touch_speak_scroll_progress">نطق نطاق العناصر أثناء التمرير</string>
+    <string name="nvda_touch_announce_dynamic_changes">إعلان تغيرات النص التلقائية عند التركيز والمناطق الحيّة</string>
+    <string name="nvda_touch_speak_control_types">نُطق نوع العنصر (مثل زر، مربع تحرير)</string>
+    <string name="nvda_touch_swipe_direction_mode">اتجاه إيماءات التنقُّل بالسحب:</string>
+    <string name="nvda_touch_swipe_dir_system">اتباع النظام (تلقائي)</string>
+    <string name="nvda_touch_swipe_dir_ltr">من اليسار إلى اليمين (LTR)</string>
+    <string name="nvda_touch_swipe_dir_rtl">من اليمين إلى اليسار (RTL)</string>
+    <string name="nvda_touch_single_tap_nav_bar">التفعيل بنقرة واحدة على أزرار شريط التنقل</string>
+    <string name="nvda_touch_keyboard_typing_mode">طريقة الكتابة على لوحة المفاتيح:</string>
+    <string name="nvda_touch_keyboard_typing_lift_ime">اللمس والرفع بنقرة واحدة (مفاتيح الأحرف)</string>
+    <string name="nvda_touch_keyboard_typing_lift_ime_all">اللمس والرفع بنقرة واحدة (جميع مفاتيح اللوحة)</string>
+    <string name="nvda_touch_keyboard_typing_double_tap">النقر مرتين للكتابة</string>
+    <string name="nvda_touch_password_echo_style">صدى كتابة كلمات المرور:</string>
+    <string name="nvda_touch_password_echo_star">نجمة (*)</string>
+    <string name="nvda_touch_password_echo_bullet">نقطة (Bullet)</string>
+    <string name="nvda_touch_password_echo_off">إيقاف (صامت)</string>
+    <string name="nvda_touch_screen_curtain">ستارة الشاشة (إخفاء محتوى الشاشة للخصوصية)</string>
+    <string name="nvda_touch_ocr_language">لغة / خط التعرّف الضوئي دون إنترنت (OCR):</string>
     <string name="nvda_touch_open_gestures">تخصيص إيماءات الإدخال...</string>
 
     <!-- Speech panel: the 24 items of docs/SPEC-UI-AR.txt in the spec's order. The labels
@@ -183,5 +215,20 @@
     <string name="nvda_privacy_report_saved">تم حفظ التقرير: %1$s</string>
     <string name="nvda_privacy_clear_log">مسح السجل الحالي</string>
     <string name="nvda_privacy_log_cleared">تم مسح السجل الحالي</string>
+
+    <string name="nvda_category_ocr">التعرّف الضوئي (OCR)</string>
+    <string name="nvda_category_android">أندرويد والإشعارات</string>
+    <string name="nvda_android_notification_mode">قراءة الإشعارات الواردة:</string>
+    <string name="nvda_android_notify_unlocked">فقط عند فتح قفل الشاشة</string>
+    <string name="nvda_android_notify_always">عند القفل والفتح معاً</string>
+    <string name="nvda_android_notify_off">إيقاف (عدم قراءة الإشعارات)</string>
+    <string name="nvda_android_notification_source">نطق اسم التطبيق المصدر للإشعار (مثل WhatsApp:)</string>
+    <string name="nvda_android_wake_time">إعلان الساعة عند إيقاظ الشاشة:</string>
+    <string name="nvda_android_wake_time_locked">عندما تكون الشاشة مقفلة</string>
+    <string name="nvda_android_wake_time_always">دائماً عند إيقاظ الشاشة</string>
+    <string name="nvda_android_wake_battery">إعلان نسبة البطارية عند إيقاظ الشاشة:</string>
+    <string name="nvda_android_wake_battery_charging">أثناء الشحن فقط</string>
+    <string name="nvda_android_wake_battery_always">دائماً عند إيقاظ الشاشة</string>
+    <string name="nvda_android_wake_off">إيقاف</string>
 
 </resources>

@@ -60,6 +60,22 @@ object TouchPanel {
             },
         )
 
+        val currentSwipeDir = draft.getString("swipeDirectionMode", GesturePrefs.swipeDirectionMode(context))
+        add(
+            SettingsControls.namedChoiceRow(
+                context,
+                context.getString(R.string.nvda_touch_swipe_direction_mode),
+                listOf(
+                    GesturePrefs.SWIPE_DIR_SYSTEM to context.getString(R.string.nvda_touch_swipe_dir_system),
+                    GesturePrefs.SWIPE_DIR_LTR to context.getString(R.string.nvda_touch_swipe_dir_ltr),
+                    GesturePrefs.SWIPE_DIR_RTL to context.getString(R.string.nvda_touch_swipe_dir_rtl),
+                ),
+                currentSwipeDir,
+            ) { chosen ->
+                draft.set("swipeDirectionMode", chosen)
+            },
+        )
+
         add(
             SettingsControls.switchRow(
                 context,
@@ -67,6 +83,127 @@ object TouchPanel {
                 draft.getBoolean("readStatusBar", GesturePrefs.readStatusBar(context)),
             ) { checked ->
                 draft.set("readStatusBar", checked)
+            },
+        )
+
+        add(
+            SettingsControls.switchRow(
+                context,
+                context.getString(R.string.nvda_touch_speak_control_types),
+                draft.getBoolean("speakControlTypes", GesturePrefs.speakControlTypes(context)),
+            ) { checked ->
+                draft.set("speakControlTypes", checked)
+            },
+        )
+
+        add(
+            SettingsControls.switchRow(
+                context,
+                context.getString(R.string.nvda_touch_speak_positions),
+                draft.getBoolean("speakPositions", GesturePrefs.speakPositions(context)),
+            ) { checked ->
+                draft.set("speakPositions", checked)
+            },
+        )
+
+        add(
+            SettingsControls.switchRow(
+                context,
+                context.getString(R.string.nvda_touch_two_finger_drag_scroll),
+                draft.getBoolean("twoFingerDragScroll", GesturePrefs.twoFingerDragScroll(context)),
+            ) { checked ->
+                draft.set("twoFingerDragScroll", checked)
+            },
+        )
+
+        val currentStepMode = draft.getString("scrollStepMode", GesturePrefs.scrollStepMode(context))
+        add(
+            SettingsControls.namedChoiceRow(
+                context,
+                context.getString(R.string.nvda_touch_scroll_step_mode),
+                listOf(
+                    GesturePrefs.SCROLL_STEP_STAGE to context.getString(R.string.nvda_touch_scroll_step_stage),
+                    GesturePrefs.SCROLL_STEP_PAGE to context.getString(R.string.nvda_touch_scroll_step_page),
+                ),
+                currentStepMode,
+            ) { chosen ->
+                draft.set("scrollStepMode", chosen)
+            },
+        )
+
+        val currentAnnounceMode = draft.getString("scrollAnnounceMode", GesturePrefs.scrollAnnounceMode(context))
+        add(
+            SettingsControls.namedChoiceRow(
+                context,
+                context.getString(R.string.nvda_touch_scroll_announce_mode),
+                listOf(
+                    GesturePrefs.SCROLL_ANNOUNCE_FOCUSED to context.getString(R.string.nvda_touch_scroll_announce_focused),
+                    GesturePrefs.SCROLL_ANNOUNCE_RANGE to context.getString(R.string.nvda_touch_scroll_announce_range),
+                    GesturePrefs.SCROLL_ANNOUNCE_BOTH to context.getString(R.string.nvda_touch_scroll_announce_both),
+                    GesturePrefs.SCROLL_ANNOUNCE_NONE to context.getString(R.string.nvda_touch_scroll_announce_none),
+                ),
+                currentAnnounceMode,
+            ) { chosen ->
+                draft.set("scrollAnnounceMode", chosen)
+                draft.set("speakScrollProgress", chosen != GesturePrefs.SCROLL_ANNOUNCE_NONE)
+            },
+        )
+
+        add(
+            SettingsControls.switchRow(
+                context,
+                context.getString(R.string.nvda_touch_announce_dynamic_changes),
+                draft.getBoolean("announceDynamicChanges", GesturePrefs.announceDynamicChanges(context)),
+            ) { checked ->
+                draft.set("announceDynamicChanges", checked)
+            },
+        )
+
+        add(
+            SettingsControls.switchRow(
+                context,
+                context.getString(R.string.nvda_touch_single_tap_nav_bar),
+                draft.getBoolean("singleTapNavBar", GesturePrefs.singleTapNavBar(context)),
+            ) { checked ->
+                draft.set("singleTapNavBar", checked)
+            },
+        )
+
+        val currentKeyboardTypingMode = draft.getString(
+            "keyboardTypingMode",
+            GesturePrefs.keyboardTypingMode(context),
+        )
+        add(
+            SettingsControls.namedChoiceRow(
+                context,
+                context.getString(R.string.nvda_touch_keyboard_typing_mode),
+                listOf(
+                    GesturePrefs.KEYBOARD_TYPING_LIFT_IME to context.getString(R.string.nvda_touch_keyboard_typing_lift_ime),
+                    GesturePrefs.KEYBOARD_TYPING_LIFT_IME_ALL to context.getString(R.string.nvda_touch_keyboard_typing_lift_ime_all),
+                    GesturePrefs.KEYBOARD_TYPING_DOUBLE_TAP to context.getString(R.string.nvda_touch_keyboard_typing_double_tap),
+                ),
+                currentKeyboardTypingMode,
+            ) { chosen ->
+                draft.set("keyboardTypingMode", chosen)
+            },
+        )
+
+        val currentPasswordEcho = draft.getString(
+            "passwordEchoStyle",
+            GesturePrefs.passwordEchoStyle(context),
+        )
+        add(
+            SettingsControls.namedChoiceRow(
+                context,
+                context.getString(R.string.nvda_touch_password_echo_style),
+                listOf(
+                    GesturePrefs.PASSWORD_ECHO_STAR to context.getString(R.string.nvda_touch_password_echo_star),
+                    GesturePrefs.PASSWORD_ECHO_BULLET to context.getString(R.string.nvda_touch_password_echo_bullet),
+                    GesturePrefs.PASSWORD_ECHO_OFF to context.getString(R.string.nvda_touch_password_echo_off),
+                ),
+                currentPasswordEcho,
+            ) { chosen ->
+                draft.set("passwordEchoStyle", chosen)
             },
         )
 

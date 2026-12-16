@@ -139,9 +139,16 @@ Author: %5$s</string>
     <string name="reader_clipboard_empty">Clipboard is empty</string>
     <string name="reader_no_selection">No text selected</string>
     <string name="reader_passthrough_ready">Pass next gesture through to system</string>
+    <string name="reader_screen_curtain_on">Screen curtain on</string>
+    <string name="reader_screen_curtain_off">Screen curtain off</string>
+    <string name="reader_slow_scroll_start">Continuous slow scroll started</string>
+    <string name="reader_slow_scroll_stop">Slow scroll stopped</string>
     <string name="reader_no_heading">No heading</string>
     <string name="reader_no_control">No control</string>
     <string name="reader_screen_locked">Screen locked</string>
+    <string name="reader_list_position">%1$d of %2$d</string>
+    <string name="reader_scroll_showing_range">Showing items %1$d to %2$d of %3$d</string>
+    <string name="reader_scroll_showing_single">Showing item %1$d of %2$d</string>
     <string name="reader_no_element">No item</string>
     <string name="reader_no_scroll">Nothing to scroll</string>
     <string name="reader_unavailable">Not available here</string>
@@ -178,4 +185,16 @@ Author: %5$s</string>
     <string name="log_empty">No log recorded yet</string>
     <string name="gesture_fingerprint_unavailable">Works only on a fingerprint sensor, which is unreliable</string>
     <string name="settings_gestures_layout_mode">Showing layout: %1$s (%2$s)</string>
+    <string name="ocr_lang_auto">Auto (system and downloaded languages)</string>
+    <string name="ocr_busy">OCR already in progress</string>
+    <string name="ocr_unavailable">OCR is not available</string>
+    <string name="ocr_capture_failed">Could not capture screen for OCR</string>
+    <string name="ocr_catalog_missing">OCR model catalog not available yet</string>
+    <string name="ocr_downloading_model">Downloading OCR model %1$s</string>
+    <string name="ocr_download_failed">Could not download OCR model</string>
+    <string name="ocr_failed">OCR failed</string>
+    <string name="ocr_no_text">No text recognized</string>
+    <string name="reader_charging">charging</string>
+    <string name="tree_inspect_saved">UI tree saved to log (%1$d nodes across %2$d windows)</string>
+    <string name="tree_inspect_busy">UI tree inspection already running</string>
 </resources>

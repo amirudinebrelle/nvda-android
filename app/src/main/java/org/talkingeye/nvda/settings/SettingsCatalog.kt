@@ -20,8 +20,11 @@ enum class PanelKind {
     GENERAL,
     SPEECH,
     PRIVACY,
+    VISION,
     KEYBOARD,
     TOUCH,
+    OCR,
+    ANDROID,
 }
 
 /**
@@ -52,7 +55,7 @@ data class SettingsCategory(
  */
 object SettingsCatalog {
 
-    const val CATEGORY_COUNT = 21
+    const val CATEGORY_COUNT = 22
 
     val categories: List<SettingsCategory> = listOf(
         SettingsCategory(
@@ -99,9 +102,9 @@ object SettingsCatalog {
             "vision",
             R.string.nvda_category_vision,
             "Vision",
-            CategoryStatus.NOT_PORTED,
-            R.string.nvda_reason_vision,
-            PanelKind.NONE,
+            CategoryStatus.PORTED,
+            null,
+            PanelKind.VISION,
         ),
         SettingsCategory(
             "magnifier",
@@ -209,11 +212,11 @@ object SettingsCatalog {
         ),
         SettingsCategory(
             "windows_ocr",
-            R.string.nvda_category_windows_ocr,
-            "Windows OCR",
-            CategoryStatus.NOT_APPLICABLE,
-            R.string.nvda_reason_windows_ocr,
-            PanelKind.NONE,
+            R.string.nvda_category_ocr,
+            "OCR",
+            CategoryStatus.PORTED,
+            null,
+            PanelKind.OCR,
         ),
         SettingsCategory(
             "advanced",
@@ -222,6 +225,14 @@ object SettingsCatalog {
             CategoryStatus.NOT_PORTED,
             R.string.nvda_reason_advanced,
             PanelKind.NONE,
+        ),
+        SettingsCategory(
+            "android",
+            R.string.nvda_category_android,
+            "Android & Notifications",
+            CategoryStatus.PORTED,
+            null,
+            PanelKind.ANDROID,
         ),
     )
 

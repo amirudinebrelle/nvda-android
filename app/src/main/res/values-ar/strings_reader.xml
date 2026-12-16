@@ -162,9 +162,16 @@
     <string name="reader_clipboard_empty">الحافظة فارغة</string>
     <string name="reader_no_selection">لا يوجد نص محدَّد</string>
     <string name="reader_passthrough_ready">تمرير الإيماءة التالية للنظام</string>
+    <string name="reader_screen_curtain_on">تم تشغيل ستارة الشاشة</string>
+    <string name="reader_screen_curtain_off">تم إيقاف ستارة الشاشة</string>
+    <string name="reader_slow_scroll_start">بدء التمرير التلقائي البطيء</string>
+    <string name="reader_slow_scroll_stop">تم إيقاف التمرير البطيء</string>
     <string name="reader_no_heading">لا يوجد عنوان</string>
     <string name="reader_no_control">لا يوجد عنصر تحكم</string>
     <string name="reader_screen_locked">الشاشة مقفلة</string>
+    <string name="reader_list_position">%1$d من %2$d</string>
+    <string name="reader_scroll_showing_range">عرض العناصر %1$d إلى %2$d من %3$d</string>
+    <string name="reader_scroll_showing_single">عرض العنصر %1$d من %2$d</string>
     <string name="reader_no_element">لا يوجد عنصر</string>
     <string name="reader_no_scroll">لا يوجد ما يمكن تمريره</string>
     <string name="reader_unavailable">هذه الإيماءة غير متاحة هنا</string>
@@ -202,4 +209,16 @@
     <string name="log_empty">لا يوجد سجل بعد</string>
     <string name="gesture_fingerprint_unavailable">لا يعمل إلا على مستشعر بصمات، وهو غير موثوق</string>
     <string name="settings_gestures_layout_mode">التخطيط الحالي: %1$s (%2$s)</string>
+    <string name="ocr_lang_auto">تلقائي (لغة النظام واللغات المنزّلة)</string>
+    <string name="ocr_busy">التعرّف الضوئي قيد التشغيل بالفعل</string>
+    <string name="ocr_unavailable">التعرّف الضوئي غير متاح</string>
+    <string name="ocr_capture_failed">تعذّر التقاط الشاشة للتعرّف الضوئي</string>
+    <string name="ocr_catalog_missing">دليل نماذج التعرّف الضوئي غير متاح بعد</string>
+    <string name="ocr_downloading_model">جارٍ تنزيل نموذج التعرّف الضوئي %1$s</string>
+    <string name="ocr_download_failed">تعذّر تنزيل نموذج التعرّف الضوئي</string>
+    <string name="ocr_failed">فشل التعرّف الضوئي</string>
+    <string name="ocr_no_text">لم يتم التعرّف على نص</string>
+    <string name="reader_charging">قيد الشحن</string>
+    <string name="tree_inspect_saved">تم حفظ شجرة الواجهة في السجل (%1$d عنصراً في %2$d نوافذ)</string>
+    <string name="tree_inspect_busy">فحص شجرة الواجهة قيد التشغيل بالفعل</string>
 </resources>

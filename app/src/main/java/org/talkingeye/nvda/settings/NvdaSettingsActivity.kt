@@ -206,8 +206,11 @@ class NvdaSettingsActivity : AppCompatActivity() {
                 PanelKind.GENERAL -> GeneralPanel.createView(this, draft)
                 PanelKind.SPEECH -> SpeechPanel.createView(this, draft)
                 PanelKind.PRIVACY -> PrivacyPanel.createView(this, draft)
+                PanelKind.VISION -> VisionPanel.createView(this, draft)
                 PanelKind.KEYBOARD -> KeyboardPanel.createView(this, draft)
                 PanelKind.TOUCH -> TouchPanel.createView(this, draft)
+                PanelKind.OCR -> OcrPanel.createView(this, draft)
+                PanelKind.ANDROID -> AndroidPanel.createView(this, draft)
                 PanelKind.NONE -> null
             }
             if (panel != null) panelColumn.addView(panel, wrap())
@@ -216,8 +219,7 @@ class NvdaSettingsActivity : AppCompatActivity() {
         if (!wide) {
             categoryScroll.visibility = View.GONE
             panelScroll.visibility = View.VISIBLE
-            header.requestFocus()
-            header.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            SettingsControls.restoreAccessibilityFocus(panelScroll, header)
         }
     }
 
@@ -227,9 +229,14 @@ class NvdaSettingsActivity : AppCompatActivity() {
         panelScroll.visibility = View.GONE
         categoryScroll.visibility = View.VISIBLE
         val row = selected?.let { rows[it.id] } ?: rows.values.firstOrNull()
-        if (row != null) {
-            row.requestFocus()
-            row.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        SettingsControls.restoreAccessibilityFocus(categoryScroll, row)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!wide && !showingPanel) {
+            val row = selected?.let { rows[it.id] } ?: return
+            SettingsControls.restoreAccessibilityFocus(categoryScroll, row)
         }
     }
 

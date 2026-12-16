@@ -32,10 +32,7 @@ CATEGORIES = [
 		"لم يُنقل بعد: لا خفض لأصوات التطبيقات ولا تقسيم للصوت ولا اختيار لجهاز الخروج.",
 	)),
 	("privacy", "Privacy and Security", True, ("", "")),
-	("vision", "Vision", False, (
-		"Not ported yet: visual highlighting and screen curtain.",
-		"لم يُنقل بعد: لا تمييز بصري ولا ستارة شاشة.",
-	)),
+	("vision", "Vision", True, ("", "")),
 	("magnifier", "Magnifier", False, (
 		"Not ported yet: screen magnification is not ported.",
 		"لم يُنقل بعد: التكبير غير منقول إلى هذا المنفذ.",
@@ -82,14 +79,12 @@ CATEGORIES = [
 		"Not ported yet: Remote Access is not ported.",
 		"لم يُنقل بعد: الوصول عن بعد غير منقول.",
 	)),
-	("ocr", "Windows OCR", False, (
-		"Not applicable: Windows-only OCR feature.",
-		"لا ينطبق: التعرّف الضوئي هنا خاص بويندوز.",
-	)),
+	("ocr", "OCR", True, ("", "")),
 	("advanced", "Advanced", False, (
 		"Not ported yet: advanced experimental NVDA settings.",
 		"لم يُنقل بعد: الإعدادات المتقدمة في NVDA تخصّ التصحيح والتجارب.",
 	)),
+	("android", "Android & Notifications", True, ("", "")),
 ]
 
 GENERAL_CONTROLS = [
@@ -118,8 +113,8 @@ SPEECH_CONTROLS = [
 	("symbolLevel", "combo", "Punctuation/symbol level:", "symbolLevel", True),
 	("trustVoiceLanguage", "check", "Trust voice's language when processing characters and symbols", "trustVoiceLanguage", False),
 	("unicodeNormalization", "combo", "Unicode normalization", "unicodeNormalization", False),
-	("sayAllReadingUnit", "combo", "Say all reads by:", "sayAllReadingUnit", False),
-	("reportNormalized", "check", "Report \"Normalized\" when navigating by character", "reportNormalizedForCharacterNavigation", False),
+	("sayAllReadingUnit", "combo", "Say all reads by:", "sayAllReadingUnit", True),
+	("reportNormalized", "check", "Report \"Normalized\" when navigating by character", "reportNormalizedForCharacterNavigation", True),
 	("cldrData", "check", "Include Unicode Consortium data (including emoji) when processing characters and symbols", "symbolDictionaries", True),
 	("capPitch", "slider", "Capital pitch change percentage", "capPitchChange", True),
 	("sayCap", "check", "Say \"cap\" before capitals", "sayCapForCapitals", True),
@@ -135,7 +130,7 @@ KEYBOARD_CONTROLS = [
 	("echoChars", "combo", "Speak typed characters", "speakTypedCharacters", True),
 	("echoWords", "combo", "Speak typed words", "speakTypedWords", True),
 	("speakCommandKeys", "check", "Speak command keys", "speakCommandKeys", False),
-	("interruptForChars", "check", "Speech interrupt for typed characters", "speechInterruptForCharacters", False),
+	("interruptForChars", "check", "Speech interrupt for typed characters", "speechInterruptForCharacters", True),
 	("interruptForEnter", "check", "Speech interrupt for Enter key", "speechInterruptForEnter", False),
 	("allowSkimReading", "check", "Allow skim reading in Say All", "allowSkimReadingInSayAll", False),
 	("beepLowercaseWithCapsLock", "check", "Beep if Typing Lowercase Letters when Caps Lock is On", "beepForLowercaseWithCapslock", False),
@@ -151,15 +146,43 @@ PRIVACY_CONTROLS = [
 TOUCH_CONTROLS = [
 	("touchLayout", "combo", "Touch gesture layout", "touchLayout", True),
 	("touchMode", "combo", "Touch mode", "touchMode", True),
+	("swipeDirectionMode", "combo", "Navigation swipe direction", "swipeDirectionMode", True),
 	("readStatusBar", "check", "Read status bar", "readStatusBar", True),
+	("speakControlTypes", "check", "Speak control types", "speakControlTypes", True),
+	("speakPositions", "check", "Speak list and grid item positions", "speakPositions", True),
+	("twoFingerDragScroll", "check", "Continuous 2-finger drag scrolling", "twoFingerDragScroll", True),
+	("scrollStepMode", "combo", "Gesture scroll step size", "scrollStepMode", True),
+	("scrollAnnounceMode", "combo", "Scroll announcement", "scrollAnnounceMode", True),
+	("announceDynamicChanges", "check", "Announce dynamic text changes on focus", "announceDynamicChanges", True),
+	("singleTapNavBar", "check", "Single-tap activation on navigation bar", "singleTapNavBar", True),
+	("keyboardTypingMode", "combo", "On-screen keyboard typing", "keyboardTypingMode", True),
+	("passwordEchoStyle", "combo", "Password typing echo", "passwordEchoStyle", True),
+]
+
+VISION_CONTROLS = [
+	("screenCurtain", "check", "Screen curtain", "screenCurtain", True),
+]
+
+OCR_CONTROLS = [
+	("ocrLanguage", "combo", "Offline OCR language / script", "ocrLanguage", True),
+]
+
+ANDROID_CONTROLS = [
+	("notificationSpeechMode", "combo", "Read incoming notifications", "notificationSpeechMode", True),
+	("speakNotificationSource", "check", "Speak notification source app", "speakNotificationSource", True),
+	("announceTimeOnScreenWake", "combo", "Announce clock when screen wakes", "announceTimeOnScreenWake", True),
+	("announceBatteryOnScreenWake", "combo", "Announce battery when screen wakes", "announceBatteryOnScreenWake", True),
 ]
 
 PANELS = {
 	"general": GENERAL_CONTROLS,
 	"speech": SPEECH_CONTROLS,
 	"privacy": PRIVACY_CONTROLS,
+	"vision": VISION_CONTROLS,
 	"keyboard": KEYBOARD_CONTROLS,
 	"touch": TOUCH_CONTROLS,
+	"ocr": OCR_CONTROLS,
+	"android": ANDROID_CONTROLS,
 }
 
 

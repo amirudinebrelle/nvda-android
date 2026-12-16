@@ -30,6 +30,10 @@
 
     <string name="nvda_status_not_ported">Not ported yet</string>
     <string name="nvda_status_not_applicable">Not applicable</string>
+    <string name="nvda_setting_not_available_yet">Not available yet on Android</string>
+    <string name="settings_search_gestures">Search gestures or actions...</string>
+    <string name="settings_search_functions">Search functions...</string>
+    <string name="settings_no_matches">No matching items found.</string>
 
     <string name="nvda_reason_general">Language, save configuration on exit, start/exit sounds, and logging.</string>
     <string name="nvda_reason_braille">No braille output or braille input yet.</string>
@@ -68,6 +72,34 @@
     <string name="nvda_touch_mode_object">Object mode</string>
     <string name="nvda_touch_mode_text">Text mode</string>
     <string name="nvda_touch_read_status_bar">Read status bar (battery, signal, clock)</string>
+    <string name="nvda_touch_speak_positions">Speak list and grid item positions (e.g. 2 of 5)</string>
+    <string name="nvda_touch_two_finger_drag_scroll">Continuous 2-finger drag scrolling (TalkBack layout, Android 12+)</string>
+    <string name="nvda_touch_scroll_step_mode">Gesture scroll step size:</string>
+    <string name="nvda_touch_scroll_step_stage">By stage (smooth gradual scroll)</string>
+    <string name="nvda_touch_scroll_step_page">Full screen page</string>
+    <string name="nvda_touch_scroll_announce_mode">Scroll announcement:</string>
+    <string name="nvda_touch_scroll_announce_focused">Focused item (default)</string>
+    <string name="nvda_touch_scroll_announce_range">Position range (e.g. items 2 to 5)</string>
+    <string name="nvda_touch_scroll_announce_both">Both focused item and range</string>
+    <string name="nvda_touch_scroll_announce_none">Off</string>
+    <string name="nvda_touch_speak_scroll_progress">Speak scroll position range (e.g. showing items 2 to 5 of 65)</string>
+    <string name="nvda_touch_announce_dynamic_changes">Announce dynamic text changes on focus and live regions</string>
+    <string name="nvda_touch_speak_control_types">Speak control types (e.g. button, edit box)</string>
+    <string name="nvda_touch_swipe_direction_mode">Navigation swipe direction:</string>
+    <string name="nvda_touch_swipe_dir_system">Follow system (auto)</string>
+    <string name="nvda_touch_swipe_dir_ltr">Left-to-right (LTR)</string>
+    <string name="nvda_touch_swipe_dir_rtl">Right-to-left (RTL)</string>
+    <string name="nvda_touch_single_tap_nav_bar">Single-tap activation on navigation bars</string>
+    <string name="nvda_touch_keyboard_typing_mode">On-screen keyboard typing:</string>
+    <string name="nvda_touch_keyboard_typing_lift_ime">Single tap and lift (letter keys)</string>
+    <string name="nvda_touch_keyboard_typing_lift_ime_all">Single tap and lift (all keyboard keys)</string>
+    <string name="nvda_touch_keyboard_typing_double_tap">Double tap to type</string>
+    <string name="nvda_touch_password_echo_style">Password typing echo:</string>
+    <string name="nvda_touch_password_echo_star">Star (*)</string>
+    <string name="nvda_touch_password_echo_bullet">Bullet</string>
+    <string name="nvda_touch_password_echo_off">Off (silent)</string>
+    <string name="nvda_touch_screen_curtain">Screen curtain (hide screen content for privacy)</string>
+    <string name="nvda_touch_ocr_language">Offline OCR language / script:</string>
     <string name="nvda_touch_open_gestures">Customize input gestures...</string>
 
     <!-- Speech panel -->
@@ -151,5 +183,20 @@
     <string name="nvda_privacy_report_saved">Report saved: %1$s</string>
     <string name="nvda_privacy_clear_log">Clear current log</string>
     <string name="nvda_privacy_log_cleared">Current log cleared</string>
+
+    <string name="nvda_category_ocr">OCR</string>
+    <string name="nvda_category_android">Android &amp; Notifications</string>
+    <string name="nvda_android_notification_mode">Read incoming notifications:</string>
+    <string name="nvda_android_notify_unlocked">Only when screen is unlocked</string>
+    <string name="nvda_android_notify_always">Both locked and unlocked</string>
+    <string name="nvda_android_notify_off">Off (do not read notifications)</string>
+    <string name="nvda_android_notification_source">Speak notification source app (e.g. WhatsApp:)</string>
+    <string name="nvda_android_wake_time">Announce clock when screen wakes:</string>
+    <string name="nvda_android_wake_time_locked">When screen is locked</string>
+    <string name="nvda_android_wake_time_always">Always when screen wakes</string>
+    <string name="nvda_android_wake_battery">Announce battery when screen wakes:</string>
+    <string name="nvda_android_wake_battery_charging">When charging</string>
+    <string name="nvda_android_wake_battery_always">Always when screen wakes</string>
+    <string name="nvda_android_wake_off">Off</string>
 
 </resources>

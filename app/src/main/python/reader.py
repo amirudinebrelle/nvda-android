@@ -26,7 +26,7 @@ def play_exit_sound():
 		if _booted and config.conf["general"]["playStartAndExitSounds"]:
 			nvwave.playWaveFile(os.path.join(APP_DIR, "waves", "exit.wav"), asynchronous=False)
 	except Exception:
-		pass
+		_log("play_exit_sound failed: " + traceback.format_exc())
 
 lines = []
 _nvda_status = "Not booted"
@@ -431,9 +431,105 @@ def on_speech_done(utteranceId=None):
 		_log("on_speech_done failed: " + traceback.format_exc())
 
 
-def on_focus(text, on_demand=False):
+_delayed_char_lock = threading.RLock()
+_delayed_char_timer = None
+_delayed_char_token = 0
+
+
+def _cancel_delayed_char_desc():
+	global _delayed_char_timer, _delayed_char_token
+	with _delayed_char_lock:
+		_delayed_char_token += 1
+		timer = _delayed_char_timer
+		_delayed_char_timer = None
+	if timer is not None:
+		try:
+			timer.cancel()
+		except Exception:
+			pass
+
+
+def _speak_delayed_char_description(token, ch):
+	with _delayed_char_lock:
+		if token != _delayed_char_token:
+			return
+	if not _booted:
+		return
+	try:
+		import config
+		import languageHandler
+		import speech
+		import speech.speech as _speech_impl
+
+		if not bool(config.conf["speech"]["delayedCharacterDescriptions"]):
+			return
+		lang = languageHandler.getLanguage() or "en"
+		seq = list(_speech_impl.getSingleCharDescription(ch, locale=lang))
+		if not seq:
+			return
+		with _delayed_char_lock:
+			if token != _delayed_char_token:
+				return
+		with speech.allowOnDemandSpeech():
+			speech.speak(seq)
+	except Exception:
+		_log("delayedCharDesc failed: " + traceback.format_exc())
+
+
+def speak_character(text, interrupt=True):
+	"""Speak a single character (or short unit) during cursor/granularity navigation and
+	optionally schedule NVDA's delayed character description."""
+	global _delayed_char_timer, _delayed_char_token
+	_cancel_delayed_char_desc()
+	s = str(text or "")
+	if not s:
+		return
+	if not _booted:
+		SpeechBridge.speak(s)
+		return
+	try:
+		import unicodedata
+		import config
+		import languageHandler
+		import speech
+		import speech.speech as _speech_impl
+
+		if interrupt:
+			speech.cancelSpeech()
+		lang = languageHandler.getLanguage() or "en"
+		norm_mode = _feature_flag_name(config.conf["speech"]["unicodeNormalization"])
+		report_norm = bool(config.conf["speech"]["reportNormalizedForCharacterNavigation"])
+		spoken_text = s
+		was_normalized = False
+		if norm_mode == "enabled":
+			nfkc = unicodedata.normalize("NFKC", s)
+			if nfkc != s:
+				was_normalized = True
+				spoken_text = nfkc
+		with speech.allowOnDemandSpeech():
+			_speech_impl.speakSpelling(spoken_text, locale=lang, useCharacterDescriptions=False)
+			if was_normalized and report_norm:
+				speech.speakMessage(_("Normalized"))
+		if (
+			len(spoken_text) == 1
+			and bool(config.conf["speech"]["delayedCharacterDescriptions"])
+		):
+			with _delayed_char_lock:
+				_delayed_char_token += 1
+				tok = _delayed_char_token
+				timer = threading.Timer(1.0, _speak_delayed_char_description, args=(tok, spoken_text))
+				timer.daemon = True
+				_delayed_char_timer = timer
+				timer.start()
+	except Exception:
+		_log("speak_character failed: " + traceback.format_exc())
+		SpeechBridge.speak(s)
+
+
+def on_focus(text, on_demand=False, interrupt=True):
 	global lines, _say_all_stop
 	try:
+		_cancel_delayed_char_desc()
 		# Anything new being announced ends a say all, the way NVDA stops reading when the reader
 		# moves or touches something else. Without this the loop kept speaking over the new focus.
 		_say_all_stop = True
@@ -448,10 +544,12 @@ def on_focus(text, on_demand=False):
 			# the finger instead of queueing behind everything touched before it.
 			if on_demand:
 				with speech.allowOnDemandSpeech():
-					speech.cancelSpeech()
+					if interrupt:
+						speech.cancelSpeech()
 					speech.speakMessage(text)
 			else:
-				speech.cancelSpeech()
+				if interrupt:
+					speech.cancelSpeech()
 				speech.speakMessage(text)
 		else:
 			SpeechBridge.speak(text)
@@ -462,7 +560,7 @@ def on_focus(text, on_demand=False):
 def echo_characters():
 	"""Fast read of NVDA's typing echo setting for onSelectionChanged without full JSON serialization."""
 	if not _booted:
-		return json.dumps(values)
+		return True
 	try:
 		import config
 
@@ -471,21 +569,51 @@ def echo_characters():
 		return True
 
 
-def on_typed(text):
+def on_typed(text, editable=True, protected_field=False, password_style="star"):
 	"""Text typed into an Android field, handed to NVDA's own typing echo.
 
-	NVDA already decides whether to say characters or whole words, and in which
-	fields, so we do not speak here: we only pass the characters in."""
+	Binds editability and protection flags around NVDA's speakTypedCharacters so Off,
+	Edit-controls-only, and Always behave accurately without ever logging typed content.
+	"""
 	try:
 		if not text:
 			return
-		if not _booted:
-			SpeechBridge.speak(text)
+		_cancel_delayed_char_desc()
+		style = str(password_style or "star").strip().lower()
+		is_protected = bool(protected_field)
+		if is_protected and style == "none":
 			return
+		if not _booted:
+			if is_protected:
+				ch = "\u2022" if style == "bullet" else "*"
+				for c in str(text):
+					if c != "\b":
+						SpeechBridge.speak(ch)
+			else:
+				SpeechBridge.speak(str(text))
+			return
+		import api
+		import config
 		import speech
+		import speech.speech as _speech_impl
 
-		for ch in text:
-			speech.speakTypedCharacters(ch)
+		if bool(config.conf["keyboard"]["speechInterruptForCharacters"]):
+			speech.cancelSpeech()
+
+		orig_editable = _speech_impl.isFocusEditable
+		orig_protected = api.isTypingProtected
+		orig_char = _speech_impl.PROTECTED_CHAR
+		_speech_impl.isFocusEditable = lambda: bool(editable)
+		api.isTypingProtected = lambda: is_protected
+		if is_protected:
+			_speech_impl.PROTECTED_CHAR = "\u2022" if style == "bullet" else "*"
+		try:
+			for ch in str(text):
+				_speech_impl.speakTypedCharacters(ch)
+		finally:
+			_speech_impl.isFocusEditable = orig_editable
+			api.isTypingProtected = orig_protected
+			_speech_impl.PROTECTED_CHAR = orig_char
 	except Exception:
 		_log("on_typed failed: " + traceback.format_exc())
 
@@ -514,12 +642,24 @@ def _int_list(value):
 	return [int(item) for item in value]
 
 
-_synth_options_cache = {
-	"androidTts": {
-		"voices": [["default", "Android"]],
-		"variants": [],
-	},
-}
+_synth_options_cache = {}
+
+
+def _android_tts_options():
+	voices = []
+	variants = []
+	try:
+		voices = json.loads(str(SpeechBridge.getVoicesJson() or "[]"))
+	except Exception:
+		voices = [["default", "Default"]]
+	try:
+		variants = json.loads(str(SpeechBridge.getEnginesJson() or "[]"))
+	except Exception:
+		variants = [["default", "Default"]]
+	return {
+		"voices": voices,
+		"variants": variants,
+	}
 
 
 def _cache_synth_options(synth):
@@ -527,6 +667,9 @@ def _cache_synth_options(synth):
 		return
 	name = getattr(synth, "name", "")
 	if not name:
+		return
+	if name == "androidTts":
+		_synth_options_cache[name] = _android_tts_options()
 		return
 	voices = []
 	try:
@@ -550,6 +693,8 @@ def _cache_synth_options(synth):
 def synth_options(synth_name):
 	"""Return cached [voices, variants] for a synthesizer without interrupting active audio."""
 	name = str(synth_name or "")
+	if name == "androidTts":
+		return json.dumps(_android_tts_options())
 	try:
 		import synthDriverHandler
 
@@ -600,7 +745,24 @@ def get_settings():
 		"playStartAndExitSounds": True,
 		"touchLayout": "talkback",
 		"touchMode": "object",
+		"swipeDirectionMode": "system",
 		"readStatusBar": True,
+		"speakControlTypes": True,
+		"speakPositions": True,
+		"speakScrollProgress": True,
+		"scrollAnnounceMode": "focused",
+		"twoFingerDragScroll": True,
+		"scrollStepMode": "stage",
+		"announceDynamicChanges": True,
+		"singleTapNavBar": False,
+		"keyboardTypingMode": "lift_ime",
+		"passwordEchoStyle": "star",
+		"ocrLanguage": "auto",
+		"screenCurtain": False,
+		"notificationSpeechMode": "unlocked_only",
+		"speakNotificationSource": True,
+		"announceTimeOnScreenWake": "locked_only",
+		"announceBatteryOnScreenWake": "charging_only",
 		"diagnosticLogLevel": DiagnosticLog.getLevelKey(),
 		"booted": _booted,
 	}
@@ -612,7 +774,24 @@ def get_settings():
 		GesturePrefs = jclass("org.talkingeye.nvda.GesturePrefs")
 		values["touchLayout"] = str(GesturePrefs.getTouchLayout())
 		values["touchMode"] = str(GesturePrefs.getTouchMode())
+		values["swipeDirectionMode"] = str(GesturePrefs.getSwipeDirectionMode())
 		values["readStatusBar"] = bool(GesturePrefs.getReadStatusBar())
+		values["speakControlTypes"] = bool(GesturePrefs.getSpeakControlTypes())
+		values["speakPositions"] = bool(GesturePrefs.getSpeakPositions())
+		values["speakScrollProgress"] = bool(GesturePrefs.getSpeakScrollProgress())
+		values["scrollAnnounceMode"] = str(GesturePrefs.getScrollAnnounceMode())
+		values["twoFingerDragScroll"] = bool(GesturePrefs.getTwoFingerDragScroll())
+		values["scrollStepMode"] = str(GesturePrefs.getScrollStepMode())
+		values["announceDynamicChanges"] = bool(GesturePrefs.getAnnounceDynamicChanges())
+		values["singleTapNavBar"] = bool(GesturePrefs.getSingleTapNavBar())
+		values["keyboardTypingMode"] = str(GesturePrefs.getKeyboardTypingMode())
+		values["passwordEchoStyle"] = str(GesturePrefs.getPasswordEchoStyle())
+		values["ocrLanguage"] = str(GesturePrefs.getOcrLanguage())
+		values["screenCurtain"] = bool(GesturePrefs.getScreenCurtain())
+		values["notificationSpeechMode"] = str(GesturePrefs.getNotificationSpeechMode())
+		values["speakNotificationSource"] = bool(GesturePrefs.getSpeakNotificationSource())
+		values["announceTimeOnScreenWake"] = str(GesturePrefs.getAnnounceTimeOnScreenWake())
+		values["announceBatteryOnScreenWake"] = str(GesturePrefs.getAnnounceBatteryOnScreenWake())
 	except Exception:
 		pass
 	if not _booted:
@@ -772,6 +951,7 @@ def set_setting(name, value):
 			return "unknown touch layout: " + choice
 		try:
 			jclass("org.talkingeye.nvda.GesturePrefs").setTouchLayout(choice)
+			jclass("org.talkingeye.nvda.ReaderService").notifyServiceFlagsChanged()
 		except Exception:
 			_log("set_setting(touchLayout) failed: " + traceback.format_exc())
 			return "ERROR: " + traceback.format_exc()
@@ -786,11 +966,93 @@ def set_setting(name, value):
 			_log("set_setting(touchMode) failed: " + traceback.format_exc())
 			return "ERROR: " + traceback.format_exc()
 		return "ok"
-	if name == "readStatusBar":
+	if name in ("notificationSpeechMode", "announceTimeOnScreenWake", "announceBatteryOnScreenWake"):
+		choice = str(value).strip().lower()
 		try:
-			jclass("org.talkingeye.nvda.GesturePrefs").setReadStatusBar(bool(value))
+			prefs = jclass("org.talkingeye.nvda.GesturePrefs")
+			if name == "notificationSpeechMode":
+				if choice not in ("off", "unlocked_only", "always"):
+					return "unknown notificationSpeechMode: " + choice
+				prefs.setNotificationSpeechMode(choice)
+			elif name == "announceTimeOnScreenWake":
+				if choice not in ("off", "locked_only", "always"):
+					return "unknown announceTimeOnScreenWake: " + choice
+				prefs.setAnnounceTimeOnScreenWake(choice)
+			else:
+				if choice not in ("off", "charging_only", "always"):
+					return "unknown announceBatteryOnScreenWake: " + choice
+				prefs.setAnnounceBatteryOnScreenWake(choice)
 		except Exception:
-			_log("set_setting(readStatusBar) failed: " + traceback.format_exc())
+			_log(f"set_setting({name}) failed: " + traceback.format_exc())
+			return "ERROR: " + traceback.format_exc()
+		return "ok"
+	if name == "ocrLanguage":
+		choice = str(value).strip() or "auto"
+		try:
+			jclass("org.talkingeye.nvda.GesturePrefs").setOcrLanguage(choice)
+		except Exception:
+			_log("set_setting(ocrLanguage) failed: " + traceback.format_exc())
+			return "ERROR: " + traceback.format_exc()
+		return "ok"
+	if name in ("scrollStepMode", "scrollAnnounceMode", "keyboardTypingMode", "passwordEchoStyle", "swipeDirectionMode"):
+		choice = str(value).strip().lower()
+		try:
+			prefs = jclass("org.talkingeye.nvda.GesturePrefs")
+			if name == "scrollStepMode":
+				if choice not in ("stage", "page"):
+					return "unknown scrollStepMode: " + choice
+				prefs.setScrollStepMode(choice)
+			elif name == "scrollAnnounceMode":
+				if choice not in ("focused", "range", "both", "none"):
+					return "unknown scrollAnnounceMode: " + choice
+				prefs.setScrollAnnounceMode(choice)
+			elif name == "keyboardTypingMode":
+				if choice not in ("lift_ime", "lift_ime_all", "double_tap"):
+					return "unknown keyboardTypingMode: " + choice
+				prefs.setKeyboardTypingMode(choice)
+			elif name == "swipeDirectionMode":
+				if choice not in ("system", "ltr", "rtl"):
+					return "unknown swipeDirectionMode: " + choice
+				prefs.setSwipeDirectionMode(choice)
+			else:
+				if choice not in ("star", "bullet", "none"):
+					return "unknown passwordEchoStyle: " + choice
+				prefs.setPasswordEchoStyle(choice)
+		except Exception:
+			_log(f"set_setting({name}) failed: " + traceback.format_exc())
+			return "ERROR: " + traceback.format_exc()
+		return "ok"
+	if name in (
+		"readStatusBar",
+		"speakControlTypes",
+		"speakPositions",
+		"speakScrollProgress",
+		"twoFingerDragScroll",
+		"announceDynamicChanges",
+		"singleTapNavBar",
+		"screenCurtain",
+		"speakNotificationSource",
+	):
+		setter_names = {
+			"readStatusBar": "setReadStatusBar",
+			"speakControlTypes": "setSpeakControlTypes",
+			"speakPositions": "setSpeakPositions",
+			"speakScrollProgress": "setSpeakScrollProgress",
+			"twoFingerDragScroll": "setTwoFingerDragScroll",
+			"announceDynamicChanges": "setAnnounceDynamicChanges",
+			"singleTapNavBar": "setSingleTapNavBar",
+			"screenCurtain": "setScreenCurtain",
+			"speakNotificationSource": "setSpeakNotificationSource",
+		}
+		try:
+			prefs = jclass("org.talkingeye.nvda.GesturePrefs")
+			getattr(prefs, setter_names[name])(bool(value))
+			if name == "screenCurtain":
+				jclass("org.talkingeye.nvda.ReaderService").notifyScreenCurtainChanged()
+			elif name == "twoFingerDragScroll":
+				jclass("org.talkingeye.nvda.ReaderService").notifyServiceFlagsChanged()
+		except Exception:
+			_log(f"set_setting({name}) failed: " + traceback.format_exc())
 			return "ERROR: " + traceback.format_exc()
 		return "ok"
 	if not _booted:
@@ -1123,9 +1385,41 @@ def _sink_idle():
 	if not isinstance(described, str) or "frames=" not in described:
 		return True
 	try:
+		import synthDriverHandler
+
+		synth = synthDriverHandler.getSynth()
+		if synth is not None and getattr(synth, "name", "") == "androidTts":
+			return bool(synth.is_idle())
 		return bool(nvwave.EspeakAudio.idle())
 	except Exception:
 		return True
+
+
+def _split_say_all_pieces(pieces):
+	"""Honor speech.sayAllReadingUnit when splitting long blocks into readable chunks."""
+	unit = "default"
+	try:
+		import config
+
+		unit = _feature_flag_name(config.conf["speech"]["sayAllReadingUnit"])
+	except Exception:
+		unit = "default"
+	out = []
+	for raw in pieces:
+		text = str(raw).strip()
+		if not text:
+			continue
+		if unit == "line":
+			parts = [p.strip() for p in text.splitlines() if p.strip()]
+			out.extend(parts if parts else [text])
+		elif unit == "sentence":
+			import re
+
+			parts = [p.strip() for p in re.split(r"(?<=[.!?؟])\s+", text) if p.strip()]
+			out.extend(parts if parts else [text])
+		else:
+			out.append(text)
+	return out
 
 
 def say_all(items):
@@ -1145,7 +1439,7 @@ def say_all(items):
 
 		_log("say_all: unreadable list: " + traceback.format_exc())
 		return _l10n.tr("Invalid reading list", "قائمة القراءة غير صالحة")
-	texts = [str(piece) for piece in pieces if str(piece).strip()]
+	texts = _split_say_all_pieces(pieces)
 	if not texts:
 		import _l10n
 
